@@ -1,0 +1,136 @@
+<section id="views" data-section="views">
+  <h2>👁️ View Comparisons</h2>
+  {% if renders_skipped %}
+    <p class="note">Rendered view images were not saved for this report level (metrics were still computed from the renders).</p>
+  {% endif %}
+
+  {% if view_summary_table %}
+    <div class="view-summary-container" id="view-summary">
+      <h3>View Quality Summary</h3>
+      <p class="note">Click column headers to sort. Click a row to jump to that view. Hover over a row to preview the image.</p>
+      <table class="view-summary-table sortable-table" data-table-id="view-summary">
+          <thead>
+            <tr>
+              <th data-sort-column="name" data-sort-type="text">View</th>
+              <th data-sort-column="psnr_baseline" data-sort-type="number">PSNR ({{ view_summary_baseline_label|default('baseline') }})</th>
+              <th data-sort-column="psnr_compressed" data-sort-type="number">PSNR ({{ view_summary_compare_label|default('compressed') }})</th>
+              <th data-sort-column="psnr_delta" data-sort-type="number">PSNR Δ</th>
+              <th data-sort-column="lpips_baseline" data-sort-type="number">LPIPS ({{ view_summary_baseline_label|default('baseline') }})</th>
+              <th data-sort-column="lpips_compressed" data-sort-type="number">LPIPS ({{ view_summary_compare_label|default('compressed') }})</th>
+              <th data-sort-column="lpips_delta" data-sort-type="number">LPIPS Δ</th>
+              <th data-sort-column="ssim_baseline" data-sort-type="number">SSIM ({{ view_summary_baseline_label|default('baseline') }})</th>
+              <th data-sort-column="ssim_compressed" data-sort-type="number">SSIM ({{ view_summary_compare_label|default('compressed') }})</th>
+              <th data-sort-column="ssim_delta" data-sort-type="number">SSIM Δ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in view_summary_table %}
+              <tr class="view-summary-row"
+                  data-view-index="{{ row.index }}"
+                  {% if row.image_path %}data-preview-image="{{ row.image_path }}"{% endif %}
+                  onclick="document.querySelector('.view-card[data-view=&quot;{{ row.index }}&quot;]')?.scrollIntoView({behavior: 'smooth', block: 'center'});"
+                  style="cursor: pointer;">
+                <th scope="row" data-sort-value="{{ row.name }}">{{ row.name }}</th>
+                <td data-sort-value="{{ row.psnr_baseline if row.psnr_baseline == row.psnr_baseline else '' }}">{{ "%.2f"|format(row.psnr_baseline) if row.psnr_baseline == row.psnr_baseline else "—" }}</td>
+                <td data-sort-value="{{ row.psnr_compressed if row.psnr_compressed == row.psnr_compressed else '' }}">{{ "%.2f"|format(row.psnr_compressed) if row.psnr_compressed == row.psnr_compressed else "—" }}</td>
+                <td class="delta-cell {% if row.psnr_delta == row.psnr_delta %}{% if row.psnr_delta < -0.5 %}direction-down{% elif row.psnr_delta > 0.5 %}direction-up{% else %}direction-flat{% endif %}{% endif %}" data-sort-value="{{ row.psnr_delta if row.psnr_delta == row.psnr_delta else '' }}">
+                  {{ "%+.2f"|format(row.psnr_delta) if row.psnr_delta == row.psnr_delta else "—" }}
+                </td>
+                <td data-sort-value="{{ row.lpips_baseline if row.lpips_baseline == row.lpips_baseline else '' }}">{{ "%.4f"|format(row.lpips_baseline) if row.lpips_baseline == row.lpips_baseline else "—" }}</td>
+                <td data-sort-value="{{ row.lpips_compressed if row.lpips_compressed == row.lpips_compressed else '' }}">{{ "%.4f"|format(row.lpips_compressed) if row.lpips_compressed == row.lpips_compressed else "—" }}</td>
+                <td class="delta-cell {% if row.lpips_delta == row.lpips_delta %}{% if row.lpips_delta > 0.01 %}direction-down{% elif row.lpips_delta < -0.01 %}direction-up{% else %}direction-flat{% endif %}{% endif %}" data-sort-value="{{ row.lpips_delta if row.lpips_delta == row.lpips_delta else '' }}">
+                  {{ "%+.4f"|format(row.lpips_delta) if row.lpips_delta == row.lpips_delta else "—" }}
+                </td>
+                <td data-sort-value="{{ row.ssim_baseline if row.ssim_baseline == row.ssim_baseline else '' }}">{{ "%.4f"|format(row.ssim_baseline) if row.ssim_baseline == row.ssim_baseline else "—" }}</td>
+                <td data-sort-value="{{ row.ssim_compressed if row.ssim_compressed == row.ssim_compressed else '' }}">{{ "%.4f"|format(row.ssim_compressed) if row.ssim_compressed == row.ssim_compressed else "—" }}</td>
+                <td class="delta-cell {% if row.ssim_delta == row.ssim_delta %}{% if row.ssim_delta < -0.01 %}direction-down{% elif row.ssim_delta > 0.01 %}direction-up{% else %}direction-flat{% endif %}{% endif %}" data-sort-value="{{ row.ssim_delta if row.ssim_delta == row.ssim_delta else '' }}">
+                  {{ "%+.4f"|format(row.ssim_delta) if row.ssim_delta == row.ssim_delta else "—" }}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+    </div>
+  {% endif %}
+
+  {% if view_cards %}
+    {% if view_summary_baseline_label is defined and view_summary_compare_label is defined %}
+      <p class="note">Hover to compare against the reference render. Click to cycle the overlay: diff ({{ view_summary_compare_label }} - {{ view_summary_baseline_label }}) → ground truth → reference (when available).</p>
+    {% else %}
+      <p class="note">Hover to compare against the uncompressed render. Click to cycle the overlay: diff (compressed - uncompressed) → ground truth → uncompressed (when available).</p>
+    {% endif %}
+
+    <div class="view-grid">
+      {% for card in view_cards %}
+        <article class="view-card"
+                 id="view-{{ card.index }}"
+                 data-view="{{ card.index }}"
+                 data-hover-variant="{{ card.default_overlay or '' }}"
+                 data-hover-sequence="{{ card.hover_sequence | join(',') }}">
+          <header><h4>{{ card.title }}</h4></header>
+          <div class="view-stage"
+               role="button"
+               tabindex="0"
+               aria-pressed="false"
+               aria-label="Cycle overlay variants"
+               {% if card.aspect_ratio %}style="--view-aspect: {{ card.aspect_ratio }}"{% endif %}>
+            {% if card.primary_image %}
+              <div class="variant primary"{% if card.primary_image.variant %} data-variant="{{ card.primary_image.variant }}"{% endif %}>
+                <span class="label">{{ card.primary_image.label }}</span>
+                <img src="{{ card.primary_image.path }}" alt="{{ card.primary_image.alt }}" loading="lazy"{% if card.primary_image.width and card.primary_image.height %} width="{{ card.primary_image.width }}" height="{{ card.primary_image.height }}"{% endif %} />
+              </div>
+            {% endif %}
+            {% for image in card.overlay_images %}
+              <div class="variant overlay"{% if image.variant %} data-variant="{{ image.variant }}"{% endif %}>
+                <span class="label">{{ image.label }}</span>
+                <img src="{{ image.path }}" alt="{{ image.alt }}" loading="lazy"{% if image.width and image.height %} width="{{ image.width }}" height="{{ image.height }}"{% endif %} />
+              </div>
+            {% endfor %}
+          </div>
+          <div class="view-metrics">
+            <table>
+              <thead>
+                <tr>
+                  <th>Variant</th>
+                  {% for header in card.metric_headers %}
+                    <th>{{ header.label }}</th>
+                  {% endfor %}
+                </tr>
+              </thead>
+              <tbody>
+                {% for metric in card.metrics %}
+                  <tr{% if metric.is_baseline %} class="baseline"{% endif %}>
+                    <th scope="row">
+                      {{ metric.variant }}{% if metric.is_baseline %} (baseline){% endif %}
+                    </th>
+                    {% for cell in metric.cells %}
+                      <td>
+                        <span class="metric-value">{{ cell.value }}</span>
+                        {% if cell.show_delta %}
+                          <span class="metric-delta direction-{{ cell.direction }}">{{ cell.delta }}</span>
+                        {% endif %}
+                      </td>
+                    {% endfor %}
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% if view_summary_table %}
+            <div class="view-back-link">
+              <a href="#view-summary" onclick="document.getElementById('view-summary')?.scrollIntoView({behavior: 'smooth', block: 'start'});">↑ Back to View Summary</a>
+            </div>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="empty">
+      {% if renders_skipped %}
+        Rendered view images are unavailable because this report was generated in stats mode.
+      {% else %}
+        No view comparisons captured for this run.
+      {% endif %}
+    </p>
+  {% endif %}
+</section>

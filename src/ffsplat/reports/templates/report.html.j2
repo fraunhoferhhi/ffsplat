@@ -1,0 +1,48 @@
+{% extends "base.html.j2" %}
+
+{% block title %}ffsplat report — {{ config_name or profile }}{% endblock %}
+
+{% block main_header %}
+  <header>
+    <h1>ffsplat report — {{ config_name or profile }}</h1>
+  </header>
+{% endblock %}
+
+{% block content %}
+  {% include "partials/overview_section.html.j2" %}
+  {% if finetune_eval_rows %}
+    {% include "partials/finetune_eval_section.html.j2" %}
+  {% else %}
+    {% include "partials/metrics_section.html.j2" %}
+  {% endif %}
+  {% include "partials/sizes_section.html.j2" %}
+  {% include "partials/best_of_images_section.html.j2" %}
+  {% include "partials/output_images_section.html.j2" %}
+  {% include "partials/attribute_stats_section.html.j2" %}
+  {% include "partials/timeline_section.html.j2" %}
+  {% include "partials/diagnostics_section.html.j2" %}
+  {% include "partials/views_section.html.j2" %}
+  {% include "partials/pipeline_trace_section.html.j2" %}
+  {% include "partials/pipeline_pseudocode_section.html.j2" %}
+  {% include "partials/warnings_section.html.j2" %}
+  {% if config_yaml %}
+    <section id="config-download" data-section="config-download">
+      <h2>📄 Configuration</h2>
+      <div class="config-yaml-block">
+        <div class="config-yaml-header">
+          <strong>Active Config</strong>
+          <span>{{ config_name or profile }}</span>
+          {% if config_download_href %}
+            <a class="config-download-link" href="{{ config_download_href }}" download>Download YAML</a>
+          {% endif %}
+        </div>
+        <pre><code>{{ config_yaml }}</code></pre>
+      </div>
+    </section>
+  {% elif config_download_href %}
+    <section id="config-download" data-section="config-download">
+      <h2>📄 Configuration</h2>
+      <p><a href="{{ config_download_href }}" download>Save {{ config_name or profile }} YAML</a></p>
+    </section>
+  {% endif %}
+{% endblock %}

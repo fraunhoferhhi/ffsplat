@@ -1,0 +1,13 @@
+<section id="overview" data-section="overview">
+  <h2>🧭 Overview</h2>
+  <table class="info-table">
+    <tbody>
+    {% for row in overview_rows %}
+      <tr>
+        <th scope="row">{{ row.label }}</th>
+        <td>{{ row.value }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>

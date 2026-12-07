@@ -1,0 +1,638 @@
+# SOG-codebook with SH split into bands 1-3 (one k-means each), a second means residual stage and a scales residual: larger, closer to the input
+profile: SOG-web
+profile_version: 0.1
+
+scene:
+  primitives: 3DGS-INRIA
+  params:
+    - means
+    - scales
+    - opacities
+    - quaternions
+    - sh
+
+ops:
+  - input_fields: [sh]
+    transforms:
+      - split:
+          to_field_list: [sh_0, sh_1, sh_2, sh_3]
+          split_size_or_sections: [1, 3, 5, 7]
+          dim: 1
+          squeeze: false
+
+  - input_fields: [means]
+    transforms:
+      - remapping:
+          method: signed-log
+      - codebook_quantize:
+          K: 256
+          component_dim: -1
+          codebook_scope: per_component
+          quantizer_mode: uniform
+          init_mode: random
+          emit_residual: true
+          residual_field: means_residual
+          accumulate_to_field: means
+          sort_codebook: false
+
+  - input_fields:
+      [
+        means,
+        means_residual,
+        sh_0,
+        sh_1,
+        sh_2,
+        sh_3,
+        opacities,
+        scales,
+        quaternions,
+      ]
+    transforms:
+      - sort:
+          method: plas
+          auto_weights: none
+          prune_by: opacities
+          scaling_fn: standardize
+          shuffle: true
+          improvement_break: 1e-4
+          emit_inverse: false
+          min_block_size: 16
+          to_field: sorted_indices
+          weights:
+            means: 1.0
+
+  - input_fields: [means_labels, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: means_labels
+          index_field: sorted_indices
+
+  - input_fields: [means_residual, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: means_residual
+          index_field: sorted_indices
+
+  - input_fields: [means_residual]
+    transforms:
+      - codebook_quantize:
+          K: 256
+          component_dim: -1
+          codebook_scope: per_component
+          quantizer_mode: uniform
+          init_mode: random
+          emit_residual: true
+          residual_field: means_residual_stage2
+          accumulate_to_field: means_residual
+          sort_codebook: false
+
+  - input_fields: [means_residual_stage2]
+    transforms:
+      - codebook_quantize:
+          K: 256
+          component_dim: -1
+          codebook_scope: per_component
+          quantizer_mode: uniform
+          init_mode: random
+          sort_codebook: false
+
+  - input_fields: [sh_0]
+    transforms:
+      - flatten:
+          start_dim: 1
+      - codebook_quantize:
+          K: 256
+          component_dim: -1
+          codebook_scope: per_component
+          quantizer_mode: uniform
+          init_mode: random
+          sort_codebook: false
+
+  - input_fields: [sh_0_labels, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: sh_0_labels
+          index_field: sorted_indices
+
+  - input_fields: [sh_1]
+    transforms:
+      - permute:
+          dims: [0, 2, 1]
+      - flatten:
+          start_dim: 1
+      - cluster:
+          method: kmeans
+          num_clusters: 65536
+          distance: euclidean
+          init_mode: random
+          to_fields_with_prefix: sh1_
+
+  - input_fields: [sh1_centroids, sh1_labels]
+    transforms:
+      - sort:
+          method: plas
+          scaling_fn: standardize
+          prune_by: null
+          shuffle: false
+          improvement_break: 1e-4
+          auto_weights: none
+          emit_inverse: false
+          min_block_size: 16
+          to_field: sh1_centroids_indices
+          labels: sh1_labels
+          weights:
+            sh1_centroids: 1.0
+
+  - input_fields: [sh1_centroids, sh1_centroids_indices]
+    transforms:
+      - reindex:
+          src_field: sh1_centroids
+          index_field: sh1_centroids_indices
+
+  - input_fields: [sh1_centroids]
+    transforms:
+      - codebook_quantize:
+          K: 256
+          component_dim: -1
+          codebook_scope: per_component
+          quantizer_mode: uniform
+          init_mode: random
+          labels_field: sh1_centroids
+          sort_codebook: false
+
+  - input_fields: [sh1_centroids]
+    transforms:
+      - reshape:
+          start_dim: 2
+          shape: [3, 3]
+      - tile_feature_grid:
+          tile_rows: 1
+          tile_cols: 3
+
+  - input_fields: [sh1_labels, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: sh1_labels
+          index_field: sorted_indices
+
+  - input_fields: [sh1_labels, sh1_centroids_indices]
+    transforms:
+      - to_uv_grid:
+          height_dim: 0
+          width_dim: 1
+          channel_dim: 2
+      - to_dtype:
+          dtype: uint8
+
+  - input_fields: [sh_2]
+    transforms:
+      - permute:
+          dims: [0, 2, 1]
+      - flatten:
+          start_dim: 1
+      - cluster:
+          method: kmeans
+          num_clusters: 65536
+          distance: euclidean
+          init_mode: random
+          to_fields_with_prefix: sh2_
+
+  - input_fields: [sh2_centroids, sh2_labels]
+    transforms:
+      - sort:
+          method: plas
+          scaling_fn: standardize
+          prune_by: null
+          shuffle: false
+          improvement_break: 1e-4
+          auto_weights: none
+          emit_inverse: false
+          min_block_size: 16
+          to_field: sh2_centroids_indices
+          labels: sh2_labels
+          weights:
+            sh2_centroids: 1.0
+
+  - input_fields: [sh2_centroids, sh2_centroids_indices]
+    transforms:
+      - reindex:
+          src_field: sh2_centroids
+          index_field: sh2_centroids_indices
+
+  - input_fields: [sh2_centroids]
+    transforms:
+      - codebook_quantize:
+          K: 256
+          component_dim: -1
+          codebook_scope: per_component
+          quantizer_mode: uniform
+          init_mode: random
+          labels_field: sh2_centroids
+          sort_codebook: false
+
+  - input_fields: [sh2_centroids]
+    transforms:
+      - reshape:
+          start_dim: 2
+          shape: [3, 5]
+      - tile_feature_grid:
+          tile_rows: 1
+          tile_cols: 5
+
+  - input_fields: [sh2_labels, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: sh2_labels
+          index_field: sorted_indices
+
+  - input_fields: [sh2_labels, sh2_centroids_indices]
+    transforms:
+      - to_uv_grid:
+          height_dim: 0
+          width_dim: 1
+          channel_dim: 2
+      - to_dtype:
+          dtype: uint8
+
+  - input_fields: [sh_3]
+    transforms:
+      - permute:
+          dims: [0, 2, 1]
+      - flatten:
+          start_dim: 1
+      - cluster:
+          method: kmeans
+          num_clusters: 65536
+          distance: euclidean
+          init_mode: random
+          to_fields_with_prefix: sh3_
+
+  - input_fields: [sh3_centroids, sh3_labels]
+    transforms:
+      - sort:
+          method: plas
+          scaling_fn: standardize
+          prune_by: null
+          shuffle: false
+          improvement_break: 1e-4
+          auto_weights: none
+          emit_inverse: false
+          min_block_size: 16
+          to_field: sh3_centroids_indices
+          labels: sh3_labels
+          weights:
+            sh3_centroids: 1.0
+
+  - input_fields: [sh3_centroids, sh3_centroids_indices]
+    transforms:
+      - reindex:
+          src_field: sh3_centroids
+          index_field: sh3_centroids_indices
+
+  - input_fields: [sh3_centroids]
+    transforms:
+      - codebook_quantize:
+          K: 256
+          component_dim: -1
+          codebook_scope: per_component
+          quantizer_mode: uniform
+          init_mode: random
+          labels_field: sh3_centroids
+          sort_codebook: false
+
+  - input_fields: [sh3_centroids]
+    transforms:
+      - reshape:
+          start_dim: 2
+          shape: [3, 7]
+      - tile_feature_grid:
+          tile_rows: 1
+          tile_cols: 7
+
+  - input_fields: [sh3_labels, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: sh3_labels
+          index_field: sorted_indices
+
+  - input_fields: [sh3_labels, sh3_centroids_indices]
+    transforms:
+      - to_uv_grid:
+          height_dim: 0
+          width_dim: 1
+          channel_dim: 2
+      - to_dtype:
+          dtype: uint8
+
+  - input_fields: [quaternions, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: quaternions
+          index_field: sorted_indices
+
+  - input_fields: [quaternions]
+    transforms:
+      - reparametrize:
+          method: unit_sphere
+          dim: -1
+      - codebook_quantize:
+          K: 256
+          component_dim: -1
+          codebook_scope: per_component
+          quantizer_mode: uniform
+          init_mode: random
+          normalize_unit_sphere: true
+          sort_codebook: false
+
+  - input_fields: [scales, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: scales
+          index_field: sorted_indices
+
+  - input_fields: [scales]
+    transforms:
+      - remapping:
+          method: log
+      - codebook_quantize:
+          K: 256
+          component_dim: -1
+          codebook_scope: per_component
+          quantizer_mode: uniform
+          init_mode: random
+          emit_residual: true
+          residual_field: scales_residual
+          accumulate_to_field: scales
+          sort_codebook: false
+
+  - input_fields: [scales_residual]
+    transforms:
+      - codebook_quantize:
+          K: 64
+          component_dim: -1
+          codebook_scope: per_component
+          quantizer_mode: uniform
+          init_mode: random
+          sort_codebook: false
+
+  - input_fields: [opacities, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: opacities
+          index_field: sorted_indices
+
+  - input_fields: [opacities]
+    transforms:
+      - remapping:
+          method: inverse-sigmoid
+      - codebook_quantize:
+          K: 256
+          component_dim: -1
+          codebook_scope: per_component
+          quantizer_mode: uniform
+          init_mode: random
+          sort_codebook: false
+
+  - input_fields: [opacities_labels]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [opacities_codebook]
+    transforms:
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [scales_labels]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [scales_residual_labels]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [scales_codebook]
+    transforms:
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [scales_residual_codebook]
+    transforms:
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [quaternions_labels]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [quaternions_codebook]
+    transforms:
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [means_labels]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [means_codebook]
+    transforms:
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [means_residual_labels]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [means_residual_codebook]
+    transforms:
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [means_residual_stage2_labels]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [means_residual_stage2_codebook]
+    transforms:
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [sh_0_labels]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [sh_0_codebook]
+    transforms:
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [sh1_labels]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [sh1_centroids]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [sh1_centroids_codebook]
+    transforms:
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [sh2_labels]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [sh2_centroids]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [sh2_centroids_codebook]
+    transforms:
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [sh3_labels]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [sh3_centroids]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [sh3_centroids_codebook]
+    transforms:
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3

@@ -1,0 +1,12 @@
+<section id="warnings" data-section="warnings">
+  <h2>⚠️ Warnings</h2>
+  {% if warnings %}
+    <ul class="warning-list">
+      {% for warning in warnings %}
+        <li>{{ warning }}</li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">No warnings recorded.</p>
+  {% endif %}
+</section>

@@ -1,0 +1,13 @@
+<section id="pipeline-pseudocode" data-section="pipeline-pseudocode">
+  <h2>🧾 Pipeline Pseudocode</h2>
+  {% if pipeline_pseudocode_markdown %}
+    <p class="section-meta">
+      <a href="{{ pipeline_pseudocode_markdown }}" download>Download pseudocode summary</a>
+    </p>
+  {% endif %}
+  {% if pipeline_pseudocode_block %}
+    <pre class="code-block"><code class="language-python">{{ pipeline_pseudocode_block | e }}</code></pre>
+  {% else %}
+    <p class="empty">No pseudocode summary recorded for this run.</p>
+  {% endif %}
+</section>

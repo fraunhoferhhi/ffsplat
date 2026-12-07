@@ -1,0 +1,42 @@
+profile: ablation-{input_format}-means-u16-signedlog-fdc-u8-npy
+profile_version: "0.1"
+
+scene:
+  primitives: 3DGS-INRIA
+  params: [means, scales, opacities, quaternions, sh]
+
+ops:
+  - input_fields: [sh]
+    transforms:
+      - split:
+          to_field_list: [f_dc, f_rest]
+          split_size_or_sections: [1, 15]
+          dim: 1
+          squeeze: false
+
+  - input_fields: [means]
+    transforms:
+      - remapping:
+          method: signed-log
+      - simple_quantize:
+          min: 0
+          max: 65535
+          dim: 1
+          dtype: uint16
+          round_to_int: true
+
+  - input_fields: [f_dc]
+    transforms:
+      - flatten:
+          start_dim: 1
+      - simple_quantize:
+          min: 0.0
+          max: 255.0
+          dim: 1
+          dtype: uint8
+          round_to_int: true
+
+  - input_fields: [means, scales, opacities, quaternions, f_dc, f_rest]
+    transforms:
+      - write_file:
+          type: npy

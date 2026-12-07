@@ -1,0 +1,47 @@
+{% if output_images %}
+<section id="output-images" data-section="output-images">
+  <h2>🖼️ Output Images</h2>
+  <p class="note">PNG/AVIF/WebP images produced by compression. Displayed at native pixel resolution with nearest-neighbor scaling. Click image to expand width. Very tall images are truncated; click expand button to show full height.</p>
+  <div class="output-image-grid">
+    {% for group in output_images %}
+      <article class="output-image-card" id="output-image-{{ group.anchor }}">
+        <header>
+          <div class="header-main">
+            <h4>{{ group.label }}</h4>
+            <span class="image-count">{{ group.count }} image{{ "s" if group.count != 1 else "" }} · {{ group.total_size }}</span>
+          </div>
+        </header>
+        <div class="output-image-container">
+          {% for image in group.images %}
+            <div class="output-image-box">
+              <div class="image-metadata">
+                <span class="metadata-item"><strong>{{ image.format or "Unknown" }}</strong></span>
+                {% if image.resolution %}<span class="metadata-item">{{ image.resolution }}</span>{% endif %}
+                {% if image.mode %}<span class="metadata-item">{{ image.mode }}</span>{% endif %}
+                {% if image.channels %}<span class="metadata-item">{{ image.channels }}</span>{% endif %}
+                {% if image.chroma_subsampling %}<span class="metadata-item">Chroma: {{ image.chroma_subsampling }}</span>{% endif %}
+                <span class="metadata-item">{{ image.size }}</span>
+              </div>
+              <div class="output-image-wrapper{% if output_images_full_width %} width-expanded{% endif %}{% if image.is_tall %} is-tall{% endif %}"
+                   {% if image.is_tall %}data-truncated-height="{{ image.truncated_height }}" data-full-height="{{ image.full_height }}"{% endif %}
+                   onclick="this.classList.toggle('width-expanded')">
+                <span class="expand-width-hint">Click to expand width</span>
+                {% if image.is_tall %}
+                  <div class="height-truncate-overlay">
+                    <button class="expand-height-btn" onclick="event.stopPropagation(); this.closest('.output-image-wrapper').classList.toggle('height-expanded')">
+                      <span class="expand-text">↓ Show full height ({{ "{:,}".format(image.full_height) }} px)</span>
+                      <span class="collapse-text">↑ Hide full height</span>
+                    </button>
+                  </div>
+                {% endif %}
+                <img src="{{ image.path }}" alt="{{ image.alt }}" loading="lazy"
+                     {% if image.is_tall %}style="max-height: {{ image.truncated_height }}px"{% endif %}>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}

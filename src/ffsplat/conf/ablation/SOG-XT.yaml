@@ -1,0 +1,51 @@
+base_format: SOG-XT
+
+steps:
+  - id: npy_f32
+    label: Store raw tensors as NPY (f32)
+    template: raw_npy
+  - id: means_linear_u16
+    label: Means linear + uint16 (NPY)
+    template: means_u16_linear_npy
+  - id: means_signedlog_u16
+    label: Means signed-log + uint16 (NPY)
+    template: means_u16_signedlog_npy
+  - id: f_dc_u8
+    label: f_dc + uint8 (NPY)
+    template: means_u16_signedlog_fdc_u8_npy
+  - id: quats_u8
+    label: Quaternions + uint8 (qmax=99) (NPY)
+    template: means_u16_signedlog_fdc_u8_quats_u8_q99_npy
+  - id: scales_u8
+    label: Scales log + uint8 (NPY)
+    template: means_u16_signedlog_fdc_u8_quats_u8_q99_scales_u8_npy
+  - id: opacities_u8
+    label: Opacities inverse-sigmoid + uint8 (NPY)
+    template: means_u16_signedlog_fdc_u8_quats_u8_q99_scales_u8_opacities_u8_npy
+  - id: grid_mask
+    label: Pad + active mask, reshape to 2D grid (NPY)
+    template: means_u16_signedlog_fdc_u8_quats_u8_q99_scales_u8_opacities_u8_grid_npy
+  - id: webp
+    label: Store primitive grid as WebP (lossless)
+    template: means_u16_signedlog_fdc_u8_quats_u8_q99_scales_u8_opacities_u8_grid_webp
+  - id: prim_plas_sort
+    label: Sort primitive grid with PLAS (then WebP)
+    template: means_u16_signedlog_fdc_u8_quats_u8_q99_scales_u8_opacities_u8_plas_prim_sort_webp
+  - id: f_rest_cluster
+    label: f_rest clustering (kmeans), store labels+centroids (NPY)
+    template: means_u16_signedlog_fdc_u8_quats_u8_q99_scales_u8_opacities_u8_plas_prim_sort_webp_frest_cluster_npy
+  - id: centroids_q100_u8
+    label: Centroid quantization (100 bins), store u8 centroids (NPY)
+    template: means_u16_signedlog_fdc_u8_quats_u8_q99_scales_u8_opacities_u8_plas_prim_sort_webp_centroids_q100_u8_npy
+  - id: codebook_webp
+    label: Pack labels (UV) + store codebook as WebP (lossless)
+    template: means_u16_signedlog_fdc_u8_quats_u8_q99_scales_u8_opacities_u8_plas_prim_sort_webp_codebook_webp
+  - id: codebook_plas_sort
+    label: Sort codebook with PLAS (then WebP)
+    template: means_u16_signedlog_fdc_u8_quats_u8_q99_scales_u8_opacities_u8_plas_prim_sort_webp_codebook_webp_plas_sort
+  - id: sog_xt_no_covsym
+    label: SOG-XT style, no covariance symmetry
+    template: sog_xt_no_covsym
+  - id: SOG-XT
+    label: SOG-XT (full)
+    template: sog_xt_full

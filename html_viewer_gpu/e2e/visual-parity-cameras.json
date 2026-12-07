@@ -1,0 +1,32 @@
+{
+    "scene": "SyntheticNeRF-Chair-8k",
+    "sourceDataset": "tests/data/SyntheticNeRF-Chair-8k (KISS-GS release asset)",
+    "note": "Synthetic orbit cameras around the fixture; the viewer is y-up, the Blender chair z-up, so it lies on its side.",
+    "up": [0.0, 1.0, 0.0],
+    "cameras": [
+        {
+            "name": "orbit-030",
+            "width": 800,
+            "height": 800,
+            "fovDegrees": 39.6,
+            "position": [3.031089, 1.0, 1.75],
+            "target": [0.0, 0.0, 0.0]
+        },
+        {
+            "name": "orbit-150",
+            "width": 800,
+            "height": 800,
+            "fovDegrees": 39.6,
+            "position": [-3.031089, 1.0, 1.75],
+            "target": [0.0, 0.0, 0.0]
+        },
+        {
+            "name": "orbit-270",
+            "width": 800,
+            "height": 800,
+            "fovDegrees": 39.6,
+            "position": [-0.0, 1.0, -3.5],
+            "target": [0.0, 0.0, 0.0]
+        }
+    ]
+}

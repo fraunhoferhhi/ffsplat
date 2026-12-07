@@ -1,0 +1,74 @@
+{% extends "base.html.j2" %}
+
+{% block title %}ffsplat viewer visual parity{% endblock %}
+
+{% block main_header %}
+  <header>
+    <h1>ffsplat viewer visual parity</h1>
+    <p class="note">{{ scene }} · {{ generated_at }}</p>
+  </header>
+{% endblock %}
+
+{% block content %}
+  <section>
+    <h2>{{ "Passed" if all_passed else "Failed" }}</h2>
+    <p>
+      Developer acceptance comparison of the WebGPU and WebGL2 render targets
+      against gsplat. Hover a camera to reveal the selected comparison; click to
+      cycle through gsplat, WebGL2, and the amplified differences.
+    </p>
+    <table class="info-table">
+      <tbody>
+        <tr><th>gsplat limits</th><td>PSNR ≥ {{ "%.1f"|format(thresholds.gsplat.psnr) }} dB · SSIM ≥ {{ "%.2f"|format(thresholds.gsplat.ssim) }}</td></tr>
+        <tr><th>backend limits</th><td>PSNR ≥ {{ "%.1f"|format(thresholds.backend.psnr) }} dB · SSIM ≥ {{ "%.2f"|format(thresholds.backend.ssim) }}</td></tr>
+        <tr><th>difference</th><td>Absolute RGB error amplified 4x</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Camera comparisons</h2>
+    <div class="view-grid">
+      {% for card in cards %}
+        <article class="view-card"
+                 data-view="{{ loop.index0 }}"
+                 data-hover-variant="gsplat"
+                 data-hover-sequence="gsplat,webgl2,diff_webgpu,diff_webgl2">
+          <header><h4>{{ card.name }}</h4></header>
+          <div class="view-stage"
+               role="button"
+               tabindex="0"
+               aria-pressed="false"
+               aria-label="Cycle overlay variants"
+               style="--view-aspect: {{ card.width }} / {{ card.height }}">
+            <div class="variant primary" data-variant="webgpu">
+              <span class="label">WebGPU</span>
+              <img src="{{ card.webgpu }}" alt="WebGPU render for {{ card.name }}" width="{{ card.width }}" height="{{ card.height }}" />
+            </div>
+            {% for image in card.overlays %}
+              <div class="variant overlay" data-variant="{{ image.variant }}">
+                <span class="label">{{ image.label }}</span>
+                <img src="{{ image.path }}" alt="{{ image.label }} for {{ card.name }}" width="{{ card.width }}" height="{{ card.height }}" />
+              </div>
+            {% endfor %}
+          </div>
+          <div class="view-metrics">
+            <table>
+              <thead><tr><th>Comparison</th><th>PSNR</th><th>SSIM</th><th>Status</th></tr></thead>
+              <tbody>
+                {% for metric in card.metrics %}
+                  <tr>
+                    <th scope="row">{{ metric.backend }} vs {{ metric.reference }}</th>
+                    <td>{{ "%.2f"|format(metric.psnr) }} dB</td>
+                    <td>{{ "%.4f"|format(metric.ssim) }}</td>
+                    <td>{{ "PASS" if metric.passed else "FAIL" }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+{% endblock %}

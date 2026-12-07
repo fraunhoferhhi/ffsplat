@@ -1,0 +1,37 @@
+<section id="metrics" data-section="metrics">
+  <h2>📏 Metrics</h2>
+  {% if metric_rows %}
+    <table class="size-table metrics-table sortable-table" data-table-id="metrics">
+      <thead>
+        <tr>
+          <th data-sort-column="variant" data-sort-type="text">Variant</th>
+          {% for header in metric_headers %}
+            <th data-sort-column="{{ header.key }}" data-sort-type="number">{{ header.label }}</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in metric_rows %}
+          <tr{% if row.is_baseline %} class="baseline"{% endif %}>
+            <th scope="row" data-sort-value="{{ row.variant }}">
+              {{ row.variant }}{% if row.is_baseline %} (baseline){% endif %}
+            </th>
+            {% for cell in row.cells %}
+              <td data-sort-value="{% if cell.sort is not none %}{{ cell.sort }}{% endif %}">
+                <span class="metric-value">{{ cell.value }}</span>
+                {% if cell.show_delta %}
+                  <span class="metric-delta direction-{{ cell.direction }}">{{ cell.delta }}</span>
+                {% endif %}
+                {% if loop.first and row.size_ratio %}
+                  <span class="metric-note">{{ row.size_ratio }}</span>
+                {% endif %}
+              </td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="empty">No aggregate metrics recorded.</p>
+  {% endif %}
+</section>

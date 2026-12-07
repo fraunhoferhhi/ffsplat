@@ -1,0 +1,45 @@
+name: Main
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# Hosted runners have neither a GPU nor a CUDA toolkit: gsplat is installed without its CUDA extension
+# (BUILD_NO_CUDA), fused-ssim (a CUDA build) is left out, and the tests that need CUDA or fused-ssim skip.
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      BUILD_NO_CUDA: "1"
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@v10.2.0
+        with:
+          version: "0.12.17"
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --locked --extra cu13 --no-install-package fused-ssim
+
+      - name: Lint
+        run: uv run --no-sync pre-commit run -a
+
+      - name: Check typing
+        run: uv run --no-sync ty check --output-format github
+
+      - name: Check dependencies
+        run: uv run --no-sync deptry .
+
+      - name: Run the tests that need no GPU
+        run: uv run --no-sync python -m pytest -m "not slow" -W ignore::DeprecationWarning

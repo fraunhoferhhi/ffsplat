@@ -1,0 +1,54 @@
+{% if best_of_image_groups %}
+  <section id="best-of-images" data-section="best-of-images">
+    <h2>🧪 Best-of Lossless Images</h2>
+    {% for group in best_of_image_groups %}
+      <div class="size-block">
+        <h3>Candidate sizes</h3>
+        <table class="size-table">
+          <thead>
+            <tr>
+              <th>Field</th>
+              {% for header in group.headers %}
+                <th>{{ header }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in group.size_rows %}
+              <tr>
+                <th scope="row">{{ row.field }}</th>
+                {% for cell in row.cells %}
+                  <td{% if cell.is_winner %} class="bestof-winner"{% endif %}{% if cell.raw is not none %} data-sort-value="{{ cell.raw }}"{% endif %}>{{ cell.value }}</td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="size-block">
+        <h3>Candidate timings</h3>
+        <table class="size-table">
+          <thead>
+            <tr>
+              <th>Field</th>
+              {% for header in group.headers %}
+                <th>{{ header }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in group.time_rows %}
+              <tr>
+                <th scope="row">{{ row.field }}</th>
+                {% for cell in row.cells %}
+                  <td{% if cell.is_winner %} class="bestof-winner"{% endif %}{% if cell.raw is not none %} data-sort-value="{{ cell.raw }}"{% endif %}>{{ cell.value }}</td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endfor %}
+  </section>
+{% endif %}

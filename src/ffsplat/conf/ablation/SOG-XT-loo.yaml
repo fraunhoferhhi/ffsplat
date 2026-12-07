@@ -1,0 +1,53 @@
+base_format: SOG-XT
+
+steps:
+  - id: SOG-XT
+    label: SOG-XT (full)
+    template: sog_xt_full
+
+leave_one_out:
+  - id: means_linear_u16
+    label: "LOO: Disable means signed-log remapping"
+    template: sog_xt_loo_means_linear_u16_webp
+  - id: means_f32
+    label: "LOO: Disable means u16 quantization"
+    template: sog_xt_loo_means_f32_webp
+  - id: labels_raw_u16
+    label: "LOO: Disable label UV packing"
+    template: sog_xt_loo_labels_raw_u16_webp
+  - id: codebook_no_plas_sort
+    label: "LOO: Disable centroid PLAS sorting"
+    template: sog_xt_loo_codebook_no_plas_sort
+  - id: quats_f32
+    label: "LOO: Disable quaternion u8 quantization"
+    template: sog_xt_loo_quats_f32_webp
+  - id: scales_f32
+    label: "LOO: Disable scales u8 quantization"
+    template: sog_xt_loo_scales_f32_webp
+  - id: opacities_f32
+    label: "LOO: Disable opacities u8 quantization"
+    template: sog_xt_loo_opacities_f32_webp
+  - id: f_dc_f32
+    label: "LOO: Disable f_dc u8 quantization"
+    template: sog_xt_loo_fdc_f32_webp
+  - id: centroids_f32
+    label: "LOO: Disable centroid q100_u8 quantization"
+    template: sog_xt_loo_centroids_f32_webp
+  - id: covsym_off
+    label: "LOO: Disable PRAS"
+    template: sog_xt_no_covsym
+  - id: covsym_off
+    label: "LOO: Disable PRAS, quaternion full u8 quant"
+    template: sog_xt_no_covsym_qq_255
+  - id: prim_sort_off
+    label: "LOO: Disable primitive PLAS sorting"
+    template: sog_xt_loo_no_prim_plas_sort_webp
+  - id: frest_no_cluster
+    label: "LOO: Disable SH AC codebooks"
+    template: sog_xt_loo_frest_direct_q100_webp
+  - id: webp_off_npy
+    label: "LOO: Disable WebP image compression"
+    template: sog_xt_loo_webp_to_npy
+  - id: gridmask_off_prune
+    label: "LOO: Disable grid mask (prune to square)"
+    template: sog_xt_loo_gridmask_prune_opacity

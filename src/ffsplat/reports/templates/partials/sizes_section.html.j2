@@ -1,0 +1,86 @@
+<section id="sizes" data-section="sizes">
+  <h2>🗂️ Size Breakdown</h2>
+  {% if size_by_field %}
+    <div class="size-block">
+      <h3>By Field</h3>
+      <table class="size-table sortable-table" data-table-id="sizes-by-field">
+        <thead>
+          <tr>
+            <th data-sort-column="label" data-sort-type="text">Field</th>
+            <th data-sort-column="size" data-sort-type="number">Size</th>
+            <th data-sort-column="compression" data-sort-type="number">Compression</th>
+            <th data-sort-column="percent" data-sort-type="number">%</th>
+            <th>Share</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for field in size_by_field %}
+            <tr class="depth-{{ field.depth }}{% if field.depth == 0 %} group-header{% endif %}">
+              <th scope="row" data-sort-value="{{ field.label }}">{{ field.label }}</th>
+              <td data-sort-value="{{ field.size_bytes }}">{{ field.size }}</td>
+              <td data-sort-value="{{ field.compression_value }}">{{ field.compression }}</td>
+              <td data-sort-value="{{ field.percent_value }}">{{ field.percent }}</td>
+              <td class="share-cell">
+                <div class="progress-track">
+                  <span class="progress-fill" style="left:{{ field.offset }}%;width:{{ field.width }}%"></span>
+                </div>
+              </td>
+              <td>
+                {{ field.details }}
+                {% if field.detail_files %}
+                  <div class="detail-files">
+                    {% for item in field.detail_files %}
+                      <div>{{ item }}</div>
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+  {% if size_groups %}
+    <div class="size-block">
+      <h3>By File</h3>
+      <table class="size-table sortable-table" data-table-id="sizes-by-file">
+        <thead>
+          <tr>
+            <th data-sort-column="label" data-sort-type="text">Component</th>
+            <th data-sort-column="size" data-sort-type="number">Size</th>
+            <th data-sort-column="percent" data-sort-type="number">%</th>
+            <th>Share</th>
+            <th>Files</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for group in size_groups %}
+            <tr{% if group.has_images and group.preview_image %} class="has-images" data-preview-image="{{ group.preview_image }}" data-target-anchor="output-image-{{ group.anchor }}" onclick="document.getElementById('output-image-{{ group.anchor }}')?.scrollIntoView({behavior: 'smooth', block: 'center'});" style="cursor: pointer;"{% elif group.has_images %} class="has-images" data-target-anchor="output-image-{{ group.anchor }}" onclick="document.getElementById('output-image-{{ group.anchor }}')?.scrollIntoView({behavior: 'smooth', block: 'center'});" style="cursor: pointer;"{% endif %}>
+              <th scope="row" data-sort-value="{{ group.label }}">{{ group.label }}</th>
+              <td data-sort-value="{{ group.size_bytes }}">{{ group.size }}</td>
+              <td data-sort-value="{{ group.percent_value }}">{{ group.percent }}</td>
+              <td>
+                <div class="progress-track">
+                  <span class="progress-fill" style="width:{{ group.width }}%"></span>
+                </div>
+              </td>
+              <td class="files">
+                {% for file in group.files %}
+                  {{ file }}{% if not loop.last %}<br/>{% endif %}
+                {% endfor %}
+                {% if group.has_images %}
+                  <span class="image-indicator">⬇</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+  {% if not size_by_field and not size_groups %}
+    <p class="empty">No artifacts recorded.</p>
+  {% endif %}
+</section>

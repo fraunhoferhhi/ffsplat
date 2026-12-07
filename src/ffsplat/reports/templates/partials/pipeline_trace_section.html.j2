@@ -1,0 +1,111 @@
+<section id="pipeline-trace" data-section="pipeline-trace">
+  <h2>🧵 Pipeline Trace</h2>
+  {% if pipeline_trace_markdown %}
+    <p class="section-meta">
+      <a href="{{ pipeline_trace_markdown }}" download>Download markdown trace</a>
+    </p>
+  {% endif %}
+  {% if pipeline_trace_rows %}
+    <ul class="trace-list">
+      {% for row in pipeline_trace_rows %}
+        <li class="trace-entry">
+          <details{% if loop.first %} open{% endif %}>
+            <summary>
+              <span class="trace-index">#{{ '%02d' % row.index }}</span>
+              <span class="trace-name">{{ row.op_type }}</span>
+              <span class="trace-elapsed">{{ row.elapsed_display }}</span>
+              {% if row.field_summary.summary %}
+                <span class="trace-fields">{{ row.field_summary.summary }}</span>
+              {% endif %}
+            </summary>
+            <div class="trace-body">
+              <dl class="trace-meta">
+                <div>
+                  <dt>Elapsed</dt>
+                  <dd>{{ row.elapsed_display }}</dd>
+                </div>
+                {% if row.field_summary.summary %}
+                  <div>
+                    <dt>Fields</dt>
+                    <dd>{{ row.field_summary.summary }}</dd>
+                  </div>
+                {% endif %}
+                <div>
+                  <dt>Params</dt>
+                  <dd>{{ row.params_summary or "—" }}</dd>
+                </div>
+              </dl>
+              {% if row.description %}
+                <p class="trace-description"><strong>What it does:</strong> {{ row.description }}</p>
+              {% endif %}
+              {% if row.pseudocode %}
+                <details class="trace-pseudocode">
+                  <summary>Pseudo-code</summary>
+                  <pre class="code-block"><code class="language-python">{{ row.pseudocode | e }}</code></pre>
+                </details>
+              {% endif %}
+              <div class="trace-io-grid">
+                <div class="trace-io">
+                  <h4>Inputs</h4>
+                  {% if row.inputs %}
+                    <table class="trace-table sortable-table" data-table-id="trace-inputs">
+                      <thead>
+                        <tr>
+                          <th data-sort-column="name" data-sort-type="text">Field</th>
+                          <th data-sort-column="shape" data-sort-type="text">Shape</th>
+                          <th data-sort-column="dtype" data-sort-type="text">Type</th>
+                          <th data-sort-column="dims" data-sort-type="text">Dims</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {% for field in row.inputs %}
+                          <tr>
+                            <td data-sort-value="{{ field.name }}"><code>{{ field.name }}</code></td>
+                            <td data-sort-value="{{ field.shape_display }}">{{ field.shape_display }}</td>
+                            <td data-sort-value="{{ field.dtype }}">{{ field.dtype }}</td>
+                            <td data-sort-value="{{ field.dim_semantics or '' }}">{{ field.dim_semantics or "—" }}</td>
+                          </tr>
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  {% else %}
+                    <p class="empty">None</p>
+                  {% endif %}
+                </div>
+                <div class="trace-io">
+                  <h4>Outputs</h4>
+                  {% if row.outputs %}
+                    <table class="trace-table sortable-table" data-table-id="trace-outputs">
+                      <thead>
+                        <tr>
+                          <th data-sort-column="name" data-sort-type="text">Field</th>
+                          <th data-sort-column="shape" data-sort-type="text">Shape</th>
+                          <th data-sort-column="dtype" data-sort-type="text">Type</th>
+                          <th data-sort-column="dims" data-sort-type="text">Dims</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {% for field in row.outputs %}
+                          <tr>
+                            <td data-sort-value="{{ field.name }}"><code>{{ field.name }}</code></td>
+                            <td data-sort-value="{{ field.shape_display }}">{{ field.shape_display }}</td>
+                            <td data-sort-value="{{ field.dtype }}">{{ field.dtype }}</td>
+                            <td data-sort-value="{{ field.dim_semantics or '' }}">{{ field.dim_semantics or "—" }}</td>
+                          </tr>
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  {% else %}
+                    <p class="empty">None</p>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
+          </details>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">No trace data recorded.</p>
+  {% endif %}
+</section>

@@ -1,0 +1,221 @@
+profile: ablation-{input_format}-means-u16-signedlog-fdc-u8-quats-u8-scales-u8-opacities-u8-plas-prim-sort-webp-codebook-webp
+profile_version: "0.1"
+
+scene:
+  primitives: 3DGS-INRIA
+  params: [means, scales, opacities, quaternions, sh]
+
+ops:
+  - input_fields: [means, scales, opacities, quaternions, sh]
+    transforms:
+      - pad_to_grid_with_mask:
+          mask_field: active_mask
+          align_multiple: 8
+          pad_fill:
+            scales: 1.0e-6
+            opacities: 1.0e-6
+
+  - input_fields: [sh]
+    transforms:
+      - split:
+          to_field_list: [f_dc, f_rest]
+          split_size_or_sections: [1, 15]
+          dim: 1
+          squeeze: false
+
+  - input_fields: [means]
+    transforms:
+      - remapping:
+          method: signed-log
+      - simple_quantize:
+          min: 0
+          max: 65535
+          dim: 1
+          dtype: uint16
+          round_to_int: true
+      - split_bytes:
+          to_fields_with_prefix: means_bytes_
+          num_bytes: 2
+
+  - input_fields: [f_dc]
+    transforms:
+      - flatten:
+          start_dim: 1
+      - simple_quantize:
+          min: 0.0
+          max: 255.0
+          dim: 1
+          dtype: uint8
+          round_to_int: true
+
+  - input_fields: [quaternions]
+    transforms:
+      - simple_quantize:
+          min: 0.0
+          max: 99.0
+          dim: 1
+          dtype: uint8
+          round_to_int: true
+
+  - input_fields: [scales]
+    transforms:
+      - remapping:
+          method: log
+      - simple_quantize:
+          min: 0.0
+          max: 99.0
+          dim: 1
+          dtype: uint8
+          round_to_int: true
+
+  - input_fields: [opacities]
+    transforms:
+      - remapping:
+          method: inverse-sigmoid
+      - simple_quantize:
+          min: 0.0
+          max: 99.0
+          dim: 1
+          dtype: uint8
+          round_to_int: true
+
+  - input_fields: [means_bytes_0, means_bytes_1, active_mask]
+    transforms:
+      - sort:
+          method: plas
+          prune_by: active_mask
+          scaling_fn: standardize
+          shuffle: true
+          improvement_break: 1e-4
+          to_field: sorted_indices
+          weights:
+            means_bytes_0: 0.2
+            means_bytes_1: 1.0
+          auto_weights: none
+          emit_inverse: false
+          min_block_size: 8
+
+  - input_fields: [active_mask, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: active_mask
+          index_field: sorted_indices
+
+  - input_fields: [means_bytes_0, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: means_bytes_0
+          index_field: sorted_indices
+
+  - input_fields: [means_bytes_1, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: means_bytes_1
+          index_field: sorted_indices
+
+  - input_fields: [scales, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: scales
+          index_field: sorted_indices
+
+  - input_fields: [opacities, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: opacities
+          index_field: sorted_indices
+
+  - input_fields: [quaternions, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: quaternions
+          index_field: sorted_indices
+
+  - input_fields: [f_dc, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: f_dc
+          index_field: sorted_indices
+
+  - input_fields: [f_rest, active_mask]
+    transforms:
+      - permute:
+          dims: [0, 2, 1]
+      - flatten:
+          start_dim: 1
+      - cluster:
+          method: kmeans
+          cluster_divisor: 8
+          min_clusters: 64
+          max_clusters: 65536
+          distance: euclidean
+          to_fields_with_prefix: f_rest_
+          init_mode: random
+
+  - input_fields: [f_rest_labels, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: f_rest_labels
+          index_field: sorted_indices
+
+  - input_fields: [f_rest_centroids]
+    transforms:
+      - make_grid_indices:
+          to_field: f_rest_centroids_indices
+
+  - input_fields: [f_rest_labels, f_rest_centroids_indices]
+    transforms:
+      - to_uv_grid:
+          height_dim: 0
+          width_dim: 1
+          channel_dim: 2
+      - to_dtype:
+          dtype: uint8
+          round_to_int: true
+
+  - input_fields: [f_rest_centroids]
+    transforms:
+      - reshape:
+          shape: [-1, 1, 45]
+      - simple_quantize:
+          min: 0
+          max: 99
+          dim: 2
+          dtype: uint8
+          round_to_int: true
+      - tile_components_to_matrix:
+          component_dim: -1
+          tile_width: grid
+
+  - input_fields:
+      [
+        active_mask,
+        means_bytes_0,
+        means_bytes_1,
+        opacities,
+        scales,
+        quaternions,
+        f_dc,
+      ]
+    transforms:
+      - write_file:
+          type: image
+          candidates:
+            - image_codec: webp
+              coding_params:
+                lossless: true
+                quality: 100
+                method: 4
+                exact: true
+
+  - input_fields: [f_rest_labels, f_rest_centroids]
+    transforms:
+      - write_file:
+          type: image
+          candidates:
+            - image_codec: webp
+              coding_params:
+                lossless: true
+                quality: 100
+                method: 4
+                exact: true

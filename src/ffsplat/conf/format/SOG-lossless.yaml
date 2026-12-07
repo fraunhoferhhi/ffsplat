@@ -1,0 +1,183 @@
+# SOG-web + pack raw f32 as RGBA PNG (lossless)
+profile: SOG-web
+profile_version: 0.1
+
+scene:
+  primitives: 3DGS-INRIA
+  params:
+    - means
+    - scales
+    - opacities
+    - quaternions
+    - sh
+
+ops:
+  - input_fields: [means, scales, opacities, quaternions, sh]
+    transforms:
+      - pad_to_grid_with_mask:
+          mask_field: active_mask
+          align_multiple: 8
+
+  - input_fields: [means, scales, opacities, quaternions, sh, active_mask]
+    transforms:
+      - sort:
+          method: plas
+          prune_by: active_mask
+          scaling_fn: standardize
+          shuffle: false
+          improvement_break: 1e-4
+          auto_weights: per_channel
+          min_block_size: 8
+          emit_inverse: true
+          inverse_field: inverse_sorted_indices
+          to_field: sorted_indices
+          weights:
+            means: 1.0
+            scales: 1.0
+            opacities: 1.0
+            quaternions: 1.0
+            sh: 1.0
+
+  - input_fields: [means, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: means
+          index_field: sorted_indices
+          decode_index_field: inverse_sorted_indices
+
+  - input_fields: [scales, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: scales
+          index_field: sorted_indices
+          decode_index_field: inverse_sorted_indices
+
+  - input_fields: [opacities, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: opacities
+          index_field: sorted_indices
+          decode_index_field: inverse_sorted_indices
+
+  - input_fields: [quaternions, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: quaternions
+          index_field: sorted_indices
+          decode_index_field: inverse_sorted_indices
+
+  - input_fields: [sh, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: sh
+          index_field: sorted_indices
+          decode_index_field: inverse_sorted_indices
+
+  - input_fields: [active_mask, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: active_mask
+          index_field: sorted_indices
+          decode_index_field: inverse_sorted_indices
+      - to_dtype:
+          dtype: uint8
+          round_to_int: true
+
+  - input_fields: [means]
+    transforms:
+      - tile_components_to_matrix:
+          component_dim: -1
+          tile_width: grid
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 0
+
+  - input_fields: [scales]
+    transforms:
+      - tile_components_to_matrix:
+          component_dim: -1
+          tile_width: grid
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 0
+
+  - input_fields: [opacities]
+    transforms:
+      - tile_components_to_matrix:
+          component_dim: -1
+          tile_width: grid
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 0
+
+  - input_fields: [quaternions]
+    transforms:
+      - tile_components_to_matrix:
+          component_dim: -1
+          tile_width: grid
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 0
+
+  - input_fields: [sh]
+    transforms:
+      - tile_feature_grid:
+          tile_rows: 4
+          tile_cols: 4
+          feature_dim: 2
+          channels_dim: 3
+      - tile_components_to_matrix:
+          component_dim: -1
+          tile_width: grid
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 0
+
+  - input_fields: [inverse_sorted_indices]
+    transforms:
+      - split_bytes:
+          num_bytes: 4
+          into_dim: 2
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 0
+
+  - input_fields: [active_mask]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 0

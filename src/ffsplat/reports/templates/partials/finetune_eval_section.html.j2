@@ -1,0 +1,57 @@
+{% if finetune_eval_rows %}
+<section id="finetune-eval" data-section="finetune-eval">
+  <h2>📏 Fine-tune Evaluation</h2>
+  {% if finetune_eval_note %}
+    <p class="note">{{ finetune_eval_note }}</p>
+  {% endif %}
+  <table class="size-table metrics-table sortable-table" data-table-id="finetune-eval">
+    <thead>
+      <tr>
+        <th data-sort-column="step" data-sort-type="number">Step</th>
+        <th data-sort-column="size_bytes" data-sort-type="number">SOG-XT size (MB)</th>
+        <th data-sort-column="psnr" data-sort-type="number">PSNR ↑</th>
+        <th data-sort-column="ssim" data-sort-type="number">SSIM ↑</th>
+        <th data-sort-column="lpips" data-sort-type="number">LPIPS ↓</th>
+        <th data-sort-column="input_ratio" data-sort-type="number">Input ratio</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in finetune_eval_rows %}
+        <tr{% if row.is_baseline %} class="baseline"{% endif %}>
+          <th scope="row" data-sort-value="{{ row.step }}">{{ "{:,}".format(row.step) }}</th>
+          <td data-sort-value="{{ row.size_bytes }}">
+            <span class="metric-value">{{ row.size_display }}</span>
+            {% if row.size_show_delta %}
+              <span class="metric-delta direction-{{ row.size_delta_direction }}">{{ row.size_delta }}</span>
+            {% endif %}
+          </td>
+          <td data-sort-value="{% if row.psnr_sort is not none %}{{ row.psnr_sort }}{% endif %}">
+            <span class="metric-value">{{ row.psnr }}</span>
+            {% if row.psnr_show_delta %}
+              <span class="metric-delta direction-{{ row.psnr_delta_direction }}">{{ row.psnr_delta }}</span>
+            {% endif %}
+          </td>
+          <td data-sort-value="{% if row.ssim_sort is not none %}{{ row.ssim_sort }}{% endif %}">
+            <span class="metric-value">{{ row.ssim }}</span>
+            {% if row.ssim_show_delta %}
+              <span class="metric-delta direction-{{ row.ssim_delta_direction }}">{{ row.ssim_delta }}</span>
+            {% endif %}
+          </td>
+          <td data-sort-value="{% if row.lpips_sort is not none %}{{ row.lpips_sort }}{% endif %}">
+            <span class="metric-value">{{ row.lpips }}</span>
+            {% if row.lpips_show_delta %}
+              <span class="metric-delta direction-{{ row.lpips_delta_direction }}">{{ row.lpips_delta }}</span>
+            {% endif %}
+          </td>
+          <td data-sort-value="{% if row.input_ratio_sort is not none %}{{ row.input_ratio_sort }}{% endif %}">
+            <span class="metric-value">{{ row.input_ratio }}</span>
+            {% if row.input_ratio_show_delta %}
+              <span class="metric-delta direction-{{ row.input_ratio_delta_direction }}">{{ row.input_ratio_delta }}</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}

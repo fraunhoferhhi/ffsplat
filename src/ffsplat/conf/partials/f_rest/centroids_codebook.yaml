@@ -1,0 +1,95 @@
+# Partial: f_rest centroid clustering followed by codebook quantization.
+ops:
+  - input_fields: [f_rest]
+    transforms:
+      - permute:
+          dims: [0, 2, 1]
+      - flatten:
+          start_dim: 1
+      - cluster:
+          method: kmeans
+          num_clusters: 65536
+          distance: euclidean
+          init_mode: random
+          to_fields_with_prefix: f_rest_
+
+  - input_fields: [f_rest_centroids, f_rest_labels]
+    transforms:
+      - sort:
+          method: plas
+          scaling_fn: standardize
+          prune_by: null
+          shuffle: false
+          improvement_break: 1e-4
+          to_field: f_rest_centroids_indices
+          labels: f_rest_labels
+          weights:
+            f_rest_centroids: 1.0
+
+  - input_fields: [f_rest_centroids, f_rest_centroids_indices]
+    transforms:
+      - reindex:
+          src_field: f_rest_centroids
+          index_field: f_rest_centroids_indices
+
+  - input_fields: [f_rest_centroids]
+    transforms:
+      - codebook_quantize:
+          K: 256
+          component_dim: -1
+          codebook_scope: per_component
+          quantizer_mode: uniform
+          init_mode: random
+          labels_field: f_rest_centroids
+
+  - input_fields: [f_rest_centroids]
+    transforms:
+      - reshape:
+          start_dim: 2
+          shape: [3, 15]
+      - tile_feature_grid:
+          tile_rows: 3
+          tile_cols: 5
+
+  - input_fields: [f_rest_labels, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: f_rest_labels
+          index_field: sorted_indices
+
+  - input_fields: [f_rest_labels, f_rest_centroids_indices]
+    transforms:
+      - to_uv_grid:
+          height_dim: 0
+          width_dim: 1
+          channel_dim: 2
+      - to_dtype:
+          dtype: uint8
+
+  - input_fields: [f_rest_centroids]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [f_rest_centroids_codebook]
+    transforms:
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [f_rest_labels]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3

@@ -1,0 +1,204 @@
+container_identifier: smurfx
+container_version: "0.1"
+packer: ffsplat-0.1
+profile: SOG-web
+profile_version: 0.1
+meta: {}
+ops:
+  - input_fields: []
+    transforms:
+      - read_file:
+          file_path: active_mask.png
+          type: image
+          image_codec: png
+          field_name: active_mask
+      - read_file:
+          file_path: opacities.png
+          type: image
+          image_codec: png
+          field_name: opacities
+      - read_file:
+          file_path: scales.png
+          type: image
+          image_codec: png
+          field_name: scales
+      - read_file:
+          file_path: means_bytes_0.png
+          type: image
+          image_codec: png
+          field_name: means_bytes_0
+      - read_file:
+          file_path: means_bytes_1.png
+          type: image
+          image_codec: png
+          field_name: means_bytes_1
+      - read_file:
+          file_path: quaternions.png
+          type: image
+          image_codec: png
+          field_name: quaternions
+      - read_file:
+          file_path: f_dc.png
+          type: image
+          image_codec: png
+          field_name: f_dc
+      - read_file:
+          file_path: f_rest_labels.png
+          type: image
+          image_codec: png
+          field_name: f_rest_labels
+      - read_file:
+          file_path: f_rest_centroids.png
+          type: image
+          image_codec: png
+          field_name: f_rest_centroids
+  - input_fields: [opacities]
+    transforms:
+      - simple_quantize:
+          min_values: [-13.815509796142578]
+          max_values: [13.80231761932373]
+          dim: 2
+          dtype: float32
+          round_to_int: false
+      - remapping:
+          method: sigmoid
+      - flatten:
+          start_dim: 0
+          end_dim: 1
+  - input_fields: [scales]
+    transforms:
+      - simple_quantize:
+          min_values:
+            [-24.55516815185547, -23.781373977661133, -26.696613311767578]
+          max_values: [4.724414348602295, 4.14322566986084, 3.981506586074829]
+          dim: 2
+          dtype: float32
+          round_to_int: false
+      - remapping:
+          method: exp
+      - flatten:
+          start_dim: 0
+          end_dim: 1
+  - input_fields: [quaternions]
+    transforms:
+      - simple_quantize:
+          min_values:
+            [
+              -0.9998648762702942,
+              -0.9997880458831787,
+              -0.9997881650924683,
+              1.949577381310519e-06,
+            ]
+          max_values:
+            [
+              0.999966025352478,
+              0.9998914003372192,
+              0.9996830821037292,
+              0.9999896287918091,
+            ]
+          dim: 2
+          dtype: float32
+          round_to_int: false
+      - flatten:
+          start_dim: 0
+          end_dim: 1
+  - input_fields: [f_rest_labels]
+    transforms:
+      - to_dtype:
+          dtype: int64
+      - flatten:
+          start_dim: 0
+          end_dim: 1
+  - input_fields: [f_rest_centroids]
+    transforms:
+      - untile_feature_grid:
+          tile_rows: 3
+          tile_cols: 5
+          height_dim: 0
+          width_dim: 1
+          channels_dim: 2
+          feature_dim: 3
+      - reshape:
+          shape: [256, 256, 45]
+      - simple_quantize:
+          min_values: []
+          max_values: []
+          dim: 2
+          dtype: float32
+          round_to_int: false
+      - flatten:
+          start_dim: 0
+          end_dim: 1
+  - input_fields: [f_rest_labels, f_rest_centroids]
+    transforms:
+      - lookup:
+          labels: f_rest_labels
+          table: f_rest_centroids
+          to_field: f_rest
+  - input_fields: [f_rest]
+    transforms:
+      - reshape:
+          start_dim: 1
+          shape: [3, 15]
+      - permute:
+          dims: [0, 2, 1]
+  - input_fields: [f_dc]
+    transforms:
+      - flatten:
+          start_dim: 0
+          end_dim: 1
+      - simple_quantize:
+          min_values:
+            [-3.0138230323791504, -2.5348753929138184, -2.7284111976623535]
+          max_values:
+            [12.339399337768555, 11.842926979064941, 12.771395683288574]
+          dim: 1
+          dtype: float32
+          round_to_int: false
+      - reshape:
+          start_dim: 1
+          shape: [1, 3]
+  - input_fields: [means_bytes_1]
+    transforms:
+      - flatten:
+          start_dim: 0
+          end_dim: 1
+  - input_fields: [means_bytes_0]
+    transforms:
+      - flatten:
+          start_dim: 0
+          end_dim: 1
+  - input_fields: [active_mask]
+    transforms:
+      - flatten:
+          start_dim: 0
+          end_dim: 1
+  - input_fields: [means_bytes_0, means_bytes_1]
+    transforms:
+      - combine:
+          method: bytes
+          to_field: means
+  - input_fields: [means]
+    transforms:
+      - simple_quantize:
+          min_values: [-10.020222663879395]
+          max_values: [8.264337539672852]
+          dim: 2
+          dtype: float32
+          round_to_int: false
+      - remapping:
+          method: signed-exp
+  - input_fields: [f_dc, f_rest]
+    transforms:
+      - combine:
+          method: concat
+          dim: 1
+          to_field: sh
+  - input_fields: [means, scales, opacities, quaternions, sh, active_mask]
+    transforms:
+      - prune_active_mask:
+          mask_field: active_mask
+          fields: [means, scales, opacities, quaternions, sh]
+scene:
+  primitives: 3DGS-INRIA
+  params: [means, scales, opacities, quaternions, sh]

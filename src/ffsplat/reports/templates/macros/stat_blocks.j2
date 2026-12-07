@@ -1,0 +1,37 @@
+{% macro stat_entry(entry) -%}
+  {% if entry.kind == "plotly" %}
+    <div class="stat-entry histogram">
+      <span class="k">{{ entry.label }}</span>
+      {% set scale_modes = entry.scales if entry.scales is defined else ['linear', 'log'] %}
+      {% set default_scale = entry.default_scale if entry.default_scale is defined else 'linear' %}
+      {% set scale_meta = entry.scale_meta if entry.scale_meta is defined else {} %}
+      {% if scale_modes|length > 1 %}
+        <div class="plotly-scale-toggle" data-plotly-id="{{ entry.div_id }}"
+          {% for meta_key, meta_value in scale_meta.items() %}
+            data-{{ meta_key|replace('_', '-') }}="{{ meta_value }}"
+          {% endfor %}
+        >
+          {% for mode in scale_modes %}
+            <button type="button" data-scale="{{ mode }}" class="{% if mode == default_scale %}active{% endif %}">{{ mode|title }}</button>
+          {% endfor %}
+        </div>
+      {% endif %}
+      <div class="plotly-chart" role="figure" aria-label="{{ entry.label }}">
+        {{ entry.plot_html | safe }}
+      </div>
+      {% if entry.summary %}
+        <p class="histogram-footnote">{{ entry.summary }}</p>
+      {% endif %}
+    </div>
+  {% elif entry.kind == "histogram_empty" %}
+    <div class="stat-entry histogram">
+      <span class="k">{{ entry.label }}</span>
+      <p class="histogram-placeholder">No histogram data recorded.</p>
+    </div>
+  {% else %}
+    <div class="stat-entry">
+      <span class="k">{{ entry.label }}</span>
+      <span class="v">{{ entry.value }}</span>
+    </div>
+  {% endif %}
+{%- endmacro %}

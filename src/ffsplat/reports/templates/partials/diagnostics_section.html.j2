@@ -1,0 +1,88 @@
+{% from "macros/stat_blocks.j2" import stat_entry %}
+
+<section id="diagnostics" data-section="diagnostics">
+  <h2>🩺 Transform Diagnostics</h2>
+{% if transform_sections %}
+  {% for transform in transform_sections %}
+    <section class="transform" data-transform="{{ transform.name }}">
+      <h3>{{ transform.name }}</h3>
+      <ul class="transform-list">
+        {% for entry in transform.entries %}
+          <li class="diagnostic-entry {{ entry.type }}">
+            <header>
+              <span class="entry-heading">{{ entry.heading }}</span>
+              {% if entry.subtitle %}
+                <span class="entry-meta">{{ entry.subtitle }}</span>
+              {% endif %}
+            </header>
+            {% if entry.type == "codebook" %}
+              <div class="codebook-diagnostics">
+                {% if entry.stats %}
+                  <div class="stat-grid codebook-stat-grid">
+                    {% for stat in entry.stats %}
+                      {{ stat_entry(stat) }}
+                    {% endfor %}
+                  </div>
+                {% endif %}
+                {% if entry.per_component_rows %}
+                  <div class="codebook-components">
+                    <header class="codebook-components-header">
+                      <h4>Per-component stats</h4>
+                      {% if entry.per_component_remaining %}
+                        <span class="codebook-components-meta">
+                          Showing {{ entry.per_component_rows|length }} of {{ entry.per_component_rows|length + entry.per_component_remaining }}
+                        </span>
+                      {% endif %}
+                    </header>
+                    <table class="codebook-components-table">
+                      <thead>
+                        <tr>
+                          <th>Component</th>
+                          <th>PSNR</th>
+                          <th>MSE</th>
+                          <th>Utilization</th>
+                          <th>Dead codes</th>
+                          <th>Notes</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {% for row in entry.per_component_rows %}
+                          <tr{% if row.is_outlier %} class="outlier-row"{% endif %}>
+                            <th scope="row">
+                              <span class="component-chip" style="--chip-color: {{ row.color }};"></span>
+                              {{ row.name }}
+                            </th>
+                            <td>{{ row.psnr }}</td>
+                            <td>{{ row.mse }}</td>
+                            <td>{{ row.utilization }}</td>
+                            <td>{{ row.dead_codes }}</td>
+                            <td>
+                              {% if row.is_outlier %}
+                                <span class="badge">outlier</span>
+                              {% else %}
+                                —
+                              {% endif %}
+                            </td>
+                          </tr>
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  </div>
+                {% endif %}
+              </div>
+            {% else %}
+              <div class="stat-grid">
+                {% for stat in entry.stats %}
+                  {{ stat_entry(stat) }}
+                {% endfor %}
+              </div>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endfor %}
+  {% else %}
+    <p class="empty">No transform diagnostics recorded.</p>
+  {% endif %}
+</section>

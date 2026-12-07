@@ -1,0 +1,129 @@
+{% extends "base.html.j2" %}
+
+{% block title %}ffsplat compare — {{ run_name }}{% endblock %}
+
+{% block main_header %}
+  <header>
+    <h1>{{ run_name }}</h1>
+    <p>{{ description }}</p>
+    <p class="note">Input: <code>{{ input_path }}</code> · Formats: {{ formats }}</p>
+    {% if dataset_path %}
+      <p class="note">Dataset: <code>{{ dataset_path }}</code></p>
+    {% endif %}
+  </header>
+{% endblock %}
+
+{% block content %}
+  <section id="comparison-table">
+    <h2>Comparison table</h2>
+      <p class="note">Click column headers to sort.</p>
+      <table class="compare-table sortable-table" data-table-id="compare-summary">
+        <thead>
+          <tr>
+            <th data-sort-column="status" data-sort-type="text">Status</th>
+            <th data-sort-column="format" data-sort-type="text">Format</th>
+            <th data-sort-column="size_mb" data-sort-type="number">Size (MB)</th>
+            <th data-sort-column="ratio" data-sort-type="number">Ratio</th>
+            {% for column in metric_columns %}
+              <th data-sort-column="{{ column.name }}" data-sort-type="number">{{ column.label }}</th>
+              <th data-sort-column="delta_{{ column.name }}" data-sort-type="number">Δ{{ column.name.upper() }}</th>
+            {% endfor %}
+            <th data-sort-column="enc_seconds" data-sort-type="number">Enc</th>
+            <th data-sort-column="dec_seconds" data-sort-type="number">Dec</th>
+            <th data-sort-column="eval_seconds" data-sort-type="number">Eval</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in table_rows %}
+            <tr class="{{ row.status_class }}">
+              <td data-sort-value="{{ row.status | lower }}">{{ row.status }}</td>
+              <td data-sort-value="{{ row.format_name }}">
+                {% if row.report_link %}
+                  <a href="{{ row.report_link }}">{{ row.format_name }}</a>
+                {% else %}
+                  {{ row.format_name }}
+                {% endif %}
+              </td>
+              <td data-sort-value="{% if row.size_mb != 'n/a' %}{{ row.size_mb }}{% endif %}">{{ row.size_mb }}</td>
+              <td data-sort-value="{% if row.ratio != 'n/a' %}{{ row.ratio }}{% endif %}">{{ row.ratio }}</td>
+              {% for column in metric_columns %}
+                <td data-sort-value="{% if row[column.name] != 'n/a' %}{{ row[column.name] }}{% endif %}">{{ row[column.name] }}</td>
+                <td data-sort-value="{% if row['delta_' + column.name] != 'n/a' %}{{ row['delta_' + column.name] }}{% endif %}">{{ row["delta_" + column.name] }}</td>
+              {% endfor %}
+              <td data-sort-value="{% if row.enc_seconds %}{{ row.enc_seconds }}{% endif %}">{{ row.enc }}</td>
+              <td data-sort-value="{% if row.dec_seconds %}{{ row.dec_seconds }}{% endif %}">{{ row.dec }}</td>
+              <td data-sort-value="{% if row.eval_seconds %}{{ row.eval_seconds }}{% endif %}">{{ row.eval }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+  </section>
+
+  {% if timing_rows %}
+    <section id="timing-summary">
+      <h2>Timing Summary</h2>
+      <table class="compare-table sortable-table" data-table-id="compare-timings">
+        <thead>
+          <tr>
+            <th data-sort-column="label" data-sort-type="text">Label</th>
+            <th data-sort-column="total_ms" data-sort-type="number">Total</th>
+            {% for format_name in timing_formats %}
+              <th data-sort-column="{{ format_name }}" data-sort-type="number">{{ format_name }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in timing_rows %}
+            <tr>
+              <th scope="row" data-sort-value="{{ row.timing_label }}">{{ row.timing_label }}</th>
+              <td data-sort-value="{{ row.total_value }}">{{ row.total_display }}</td>
+              {% for cell in row.cells %}
+                <td data-sort-value="{% if cell.value %}{{ cell.value }}{% endif %}">{{ cell.display }}</td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  {% endif %}
+
+  {% if failure_summary %}
+    <section id="failure-summary">
+      <h2>Failure summary</h2>
+      <ul class="warning-list">
+        {% for failure in failure_summary %}
+          <li>
+            <strong>{{ failure.format_name }}</strong>
+            {% if failure.report_link %}
+              — <a href="{{ failure.report_link }}">View report</a>
+            {% endif %}
+            <p>{{ failure.details }}</p>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+    <section id="quality-charts">
+      <h2>Quality vs Size</h2>
+    {% if chart_groups %}
+      <div class="chart-grid chart-grid--stacked">
+        {% for group in chart_groups %}
+          <article class="chart-card">
+            <h3>{{ group.metric_label }}</h3>
+            <div id="{{ group.div_id }}" class="plotly-chart"></div>
+          </article>
+        {% endfor %}
+      </div>
+      <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+      <script>
+        const chartGroups = {{ chart_groups_json | safe }};
+        chartGroups.forEach(entry => {
+          Plotly.newPlot(entry.div_id, entry.figure.data, entry.figure.layout, entry.config);
+        });
+      </script>
+    {% else %}
+      <p class="empty">{{ dataset_note }}</p>
+    {% endif %}
+  </section>
+{% endblock %}

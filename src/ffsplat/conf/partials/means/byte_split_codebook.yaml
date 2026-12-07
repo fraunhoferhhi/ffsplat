@@ -1,0 +1,84 @@
+# Partial: means byte-split pipeline using codebook quantization but preserving means_bytes_* fields.
+ops:
+  - input_fields: [means]
+    transforms:
+      - remapping:
+          method: signed-log
+      - codebook_quantize:
+          K: 256
+          component_dim: -1
+          codebook_scope: per_component
+          quantizer_mode: uniform
+          init_mode: random
+      - split_bytes:
+          to_fields_with_prefix: means_bytes_
+          num_bytes: 2
+
+  - input_fields:
+      [
+        means_bytes_0,
+        means_bytes_1,
+        f_dc,
+        f_rest,
+        opacities,
+        scales,
+        quaternions,
+      ]
+    transforms:
+      - sort:
+          method: plas
+          prune_by: opacities
+          scaling_fn: standardize
+          shuffle: true
+          improvement_break: 1e-4
+          to_field: sorted_indices
+          weights:
+            means_bytes_0: 0.2
+            means_bytes_1: 1.0
+
+  - input_fields: [means_bytes_0, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: means_bytes_0
+          index_field: sorted_indices
+
+  - input_fields: [means_bytes_1, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: means_bytes_1
+          index_field: sorted_indices
+
+  - input_fields: [means_labels, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: means_labels
+          index_field: sorted_indices
+
+  - input_fields: [means_labels]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [means_codebook]
+    transforms:
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields:
+      from_fields_with_prefix: means_bytes_
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3

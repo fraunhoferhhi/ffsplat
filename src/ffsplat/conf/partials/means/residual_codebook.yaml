@@ -1,0 +1,90 @@
+# Partial: means residual codebook pipeline
+# Mirrors SOG-codebook means handling with residual emission.
+ops:
+  - input_fields: [means]
+    transforms:
+      - remapping:
+          method: signed-log
+      - codebook_quantize:
+          K: 256
+          component_dim: -1
+          codebook_scope: per_component
+          quantizer_mode: uniform
+          init_mode: random
+          emit_residual: true
+          residual_field: means_residual
+          accumulate_to_field: means
+
+  - input_fields:
+      [means, means_residual, f_dc, f_rest, opacities, scales, quaternions]
+    transforms:
+      - sort:
+          method: plas
+          prune_by: opacities
+          scaling_fn: standardize
+          shuffle: true
+          improvement_break: 1e-4
+          to_field: sorted_indices
+          weights:
+            means: 1.0
+
+  - input_fields: [means_labels, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: means_labels
+          index_field: sorted_indices
+
+  - input_fields: [means_residual, sorted_indices]
+    transforms:
+      - reindex:
+          src_field: means_residual
+          index_field: sorted_indices
+
+  - input_fields: [means_residual]
+    transforms:
+      - codebook_quantize:
+          K: 256
+          component_dim: -1
+          codebook_scope: per_component
+          quantizer_mode: uniform
+          init_mode: random
+
+  - input_fields: [means_labels]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [means_codebook]
+    transforms:
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [means_residual_labels]
+    transforms:
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3
+
+  - input_fields: [means_residual_codebook]
+    transforms:
+      - pack_f32_as_rgba:
+          layout: rows_by_component
+          mode: rgba32
+          endianness: little
+      - write_file:
+          type: image
+          image_codec: png
+          coding_params:
+            compression_level: 3

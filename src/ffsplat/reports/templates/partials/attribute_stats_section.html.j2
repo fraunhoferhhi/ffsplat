@@ -1,0 +1,46 @@
+{% if attribute_stats %}
+<section id="attribute-stats" data-section="attribute-stats">
+  <h2>🧬 Attribute Statistics</h2>
+  {% if attribute_stats_total is not none %}
+  <div class="attribute-stats-summary">Primitives: {{ attribute_stats_total_display }}</div>
+  {% endif %}
+  <table class="attribute-stats-table sortable-table" data-table-id="attribute-stats">
+    <thead>
+      <tr>
+        <th rowspan="2">Attribute</th>
+        <th colspan="5">Input</th>
+        <th colspan="5">Round-trip</th>
+      </tr>
+      <tr>
+        <th data-sort-column="input_min" data-sort-type="number">Min</th>
+        <th data-sort-column="input_max" data-sort-type="number">Max</th>
+        <th data-sort-column="input_mean" data-sort-type="number">Mean</th>
+        <th data-sort-column="input_std" data-sort-type="number">Std</th>
+        <th data-sort-column="input_unique" data-sort-type="number">Unique</th>
+        <th data-sort-column="output_min" data-sort-type="number">Min</th>
+        <th data-sort-column="output_max" data-sort-type="number">Max</th>
+        <th data-sort-column="output_mean" data-sort-type="number">Mean</th>
+        <th data-sort-column="output_std" data-sort-type="number">Std</th>
+        <th data-sort-column="output_unique" data-sort-type="number">Unique</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in attribute_stats %}
+        <tr class="depth-{{ row.depth }}{% if row.depth == 0 %} group-header{% endif %}">
+          <td class="label" data-sort-value="{{ row.label }}">{{ row.label }}</td>
+          <td class="numeric" data-sort-value="{% if row.input_raw.min is not none %}{{ row.input_raw.min }}{% endif %}">{{ row.input.min }}</td>
+          <td class="numeric" data-sort-value="{% if row.input_raw.max is not none %}{{ row.input_raw.max }}{% endif %}">{{ row.input.max }}</td>
+          <td class="numeric" data-sort-value="{% if row.input_raw.mean is not none %}{{ row.input_raw.mean }}{% endif %}">{{ row.input.mean }}</td>
+          <td class="numeric" data-sort-value="{% if row.input_raw.std is not none %}{{ row.input_raw.std }}{% endif %}">{{ row.input.std }}</td>
+          <td class="numeric" data-sort-value="{% if row.input_raw.unique_count is not none %}{{ row.input_raw.unique_count }}{% endif %}">{{ row.input.unique_count }}<br /><span class="unique-detail">{{ row.input.unique_ratio }}</span></td>
+          <td class="numeric" data-sort-value="{% if row.output_raw.min is not none %}{{ row.output_raw.min }}{% endif %}">{{ row.output.min }}</td>
+          <td class="numeric" data-sort-value="{% if row.output_raw.max is not none %}{{ row.output_raw.max }}{% endif %}">{{ row.output.max }}</td>
+          <td class="numeric" data-sort-value="{% if row.output_raw.mean is not none %}{{ row.output_raw.mean }}{% endif %}">{{ row.output.mean }}</td>
+          <td class="numeric" data-sort-value="{% if row.output_raw.std is not none %}{{ row.output_raw.std }}{% endif %}">{{ row.output.std }}</td>
+          <td class="numeric" data-sort-value="{% if row.output_raw.unique_count is not none %}{{ row.output_raw.unique_count }}{% endif %}">{{ row.output.unique_count }}<br /><span class="unique-detail">{{ row.output.unique_ratio }}</span></td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}

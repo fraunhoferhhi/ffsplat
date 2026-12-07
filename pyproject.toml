@@ -1,0 +1,265 @@
+[project]
+name = "ffsplat"
+version = "1.0"
+description = "A harness for experimenting with 3D Gaussian Splatting compression."
+authors = [
+    { name = "Wieland Morgenstern", email = "wieland.morgenstern@hhi.fraunhofer.de" },
+    { name = "Friedrich Elias Branschke" },
+    { name = "Florian Fleischmann" },
+]
+readme = "README.md"
+# HHI's code is Clear BSD (LICENSE); files adapted from gsplat/nerfview/multinerf stay Apache-2.0 and the
+# GaussianSpa adapter and the viewer's PlayCanvas parts MIT (THIRD_PARTY_NOTICES.md). No licence classifier: PEP 639.
+license = "BSD-3-Clause-Clear AND Apache-2.0 AND MIT"
+license-files = ["LICENSE", "LICENSES/*", "THIRD_PARTY_NOTICES.md"]
+keywords = ["3d-gaussian-splatting", "compression", "3dgs"]
+requires-python = ">=3.12,<4.0"
+classifiers = [
+    "Intended Audience :: Developers",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = [
+    "gsplat @ git+https://github.com/fraunhoferhhi/gsplat@8d12b87d51f9977d8b281f33897fdb6d6779816b",
+    "torch>=2.6.0,<3.0.0",
+    "jaxtyping>=0.2.25,<0.3.0",
+    "numpy",
+    "jinja2>=3.1.4,<4.0.0",
+    "jsonargparse>=4.37.0,<5.0.0",
+    "PyYAML>=6.0.2,<7.0.0",
+    "opencv-python>=4.11.0.86,<5.0.0.0",
+    "pillow>=11.1.0,<12.0.0",
+    "tqdm>=4.67.1,<5.0.0",
+    "torchvision>=0.24.0,<1.0.0",
+    "torchmetrics>=1.6.1,<2.0.0",
+    "torchpq @ git+https://github.com/w-m/TorchPQ.git@3f39635636f5d64e0d7b3f1660124734d5ec4cd8", # kmeans clustering
+    "dreamsim",
+    "camorph @ git+https://github.com/Fraunhofer-IIS/camorph@2c95c8b15b0532d6280091761a9b51ab65cd2f98",
+    "plas @ git+https://github.com/fraunhoferhhi/PLAS.git@4f1109c94f29a5a6de62bdf8f20cb3ce1ff0e680",
+    "viser @ git+https://github.com/w-m/viser.git@3e2abf9f7d29152e42e31481b907d1e42780e88e",
+    "plotly>=6.3.1",
+    "roma",
+    "pyoxipng>=9.1.1",
+    "jpeglib>=1.0.2",
+    "imagecodecs>=2026.1.14",
+    "tyro>=0.9.35,<0.10.0",
+    "fused-ssim @ git+https://github.com/rahul-goel/fused-ssim@328dc9836f513d00c4b5bc38fe30478b4435cbb5",
+    "nerfview @ git+https://github.com/nerfstudio-project/nerfview@4538024fe0d15fd1a0e4d760f3695fc44ca72787",
+    # imported by nerfview (render_panel.py), which does not declare it
+    "splines>=0.3.3,<0.4.0",
+    "tensorboard>=2.20.0,<3.0.0",
+]
+
+# Every CUDA 12 toolkit from 12.8 uses the newest stable CUDA 12 torch build with Blackwell
+# (sm_120) support; cu126 wheels still get new torch releases but lack sm_120.
+[[tool.uv.index]]
+name = "pytorch-cu129"
+url = "https://download.pytorch.org/whl/cu129"
+explicit = true
+
+# Every CUDA 13 toolkit uses the newest stable CUDA 13 torch build; there is no stable cu134 wheel.
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[project.urls]
+Homepage = "https://github.com/fraunhoferhhi/ffsplat"
+Repository = "https://github.com/fraunhoferhhi/ffsplat"
+
+[project.scripts]
+ffsplat = "ffsplat.cli.__main__:main"
+
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "pre-commit>=4.6.2",
+    "deptry>=0.25.1",
+    "ty>=0.0.83",
+    "ruff>=0.16.8",
+    "types-pyyaml>=6.0.12.20260906",
+]
+
+[project.optional-dependencies]
+# cupy (for torchpq k-means) has to match the CUDA major of the torch build. It lives in the
+# extras because a negated extra marker (`extra != 'cu12'`) on a base dependency is always
+# true, in uv's lockfile and for pip alike, so both cupy wheels would get installed.
+cu12 = ["torch", "torchvision", "cupy-cuda12x>=13.4.1,<14.0.0"]
+cu13 = ["torch", "torchvision", "cupy-cuda13x>=13.6.0,<14.0.0"]
+# AVIF image I/O; optional because pillow-heif's binary wheels bundle GPL-licensed codecs (x265)
+heif = ["pillow-heif>=0.22.0,<1.0.0"]
+# gsplat's example MCMC trainer, run by scripts/kiss_gs/reproduce.py (stage reconstruct)
+reconstruct = [
+    "pycolmap>=3.10.0",
+    "piexif>=1.1.3",
+    "imageio>=2.37.0",
+    "scipy>=1.16.0",
+    "scikit-learn>=1.7.0",
+    "matplotlib>=3.10.0",
+]
+
+[build-system]
+requires = ["setuptools >= 77.0.3"]  # PEP 639 license expression
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.package-data]
+"ffsplat.html_viewer_gpu_assets" = ["*.html", "*.js"]
+"ffsplat.conf.decoding_templates" = ["*.yaml"]
+"ffsplat.conf.ablation" = ["*.yaml"]
+"ffsplat.conf.ablation.templates" = ["*.yaml"]
+"ffsplat.conf.format" = ["*.yaml"]
+"ffsplat.conf.partials" = ["**/*.yaml", "README.md"]
+"ffsplat.sogxt.templates" = ["*.yaml"]
+"ffsplat.reports.templates" = ["**/*.j2", "**/*.html"]
+
+[tool.ty.src]
+include = ["src", "tests"]
+# Third-party code, copied from gsplat's examples and kept close to upstream.
+exclude = [
+    "src/ffsplat/training/gsplat_viewer.py",
+]
+
+[tool.ty.analysis]
+# Suppress with `# ty: ignore[rule]`, so leftover mypy-style comments can't silently hide diagnostics.
+respect-type-ignore-comments = false
+# Imports from extras, cupy (cu12/cu13) and pillow_heif (heif), and fused_ssim, a CUDA build CI leaves out. Where
+# installed, these resolve and are checked.
+allowed-unresolved-imports = [
+    "cupy.**", "fused_ssim.**", "pillow_heif.**",
+]
+
+[tool.ty.rules]
+# Off by default in ty; both catch real bugs (names/attributes only bound on some paths).
+possibly-unresolved-reference = "error"
+possibly-missing-attribute = "error"
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "gpu: needs a CUDA device; skipped without one",
+    "slow: long-running integration/acceptance tests",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+fix = true
+
+[tool.ruff.lint]
+select = [
+    # flake8-2020
+    "YTT",
+    # flake8-annotations: ty cannot infer parameter types, unannotated ones are unchecked
+    "ANN",
+    # flake8-bandit
+    "S",
+    # flake8-bugbear
+    "B",
+    # flake8-builtins
+    "A",
+    # flake8-comprehensions
+    "C4",
+    # flake8-debugger
+    "T10",
+    # flake8-simplify
+    "SIM",
+    # isort
+    "I",
+    # mccabe
+    "C90",
+    # pycodestyle
+    "E", "W",
+    # pyflakes
+    "F",
+    # pygrep-hooks
+    "PGH",
+    # pyupgrade
+    "UP",
+    # ruff
+    "RUF",
+    # tryceratops
+    "TRY",
+]
+ignore = [
+    # LineTooLong
+    "E501",
+    # DoNotAssignLambda
+    "E731",
+    # Syntax error in forward annotation, required for jaxtyping (https://docs.kidger.site/jaxtyping/faq/)
+    "F722",
+    # Checks for long exception messages that are not defined in the exception class itself, doesn't allow `ValueError("message")`
+    "TRY003",
+    # Module level import not at top of
+    "E402",
+    # Complexity threshold for functions/methods
+    "C901",
+    # Explicit `Any` is allowed
+    "ANN401",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "ANN"]
+"scripts/**" = ["ANN"]
+# Third-party code, see [tool.ty.src] exclude
+"src/ffsplat/training/gsplat_viewer.py" = ["ANN"]
+
+[tool.ruff.format]
+preview = true
+
+[tool.deptry.per_rule_ignores]
+# only one cupy wheel is installed, so deptry can't map `import cupy` to the other one
+# torchvision is required for torchmetrics
+# tensorboard is the backend of torch.utils.tensorboard, which the trainers import
+# splines is imported by nerfview, which does not declare it
+# the reconstruct extra serves gsplat's example trainer, run by scripts/kiss_gs/ (deptry skips scripts/)
+DEP002 = ["cupy-cuda12x", "cupy-cuda13x", "torchvision", "dreamsim", "tensorboard",
+          "splines", "pycolmap", "piexif", "imageio", "scipy", "scikit-learn", "matplotlib"]
+
+[tool.deptry]
+extend_exclude = ["scripts/"]
+
+[tool.uv]
+conflicts = [[{ extra = "cu12" }, { extra = "cu13" }]]
+
+# The gsplat fork uses dynamic setup.py metadata. Declare its runtime
+# requirements so uv can resolve torch before matching the build environment.
+[[tool.uv.dependency-metadata]]
+name = "gsplat"
+version = "1.5.3"
+requires-python = ">=3.7"
+requires-dist = [
+    "ninja",
+    "numpy",
+    "jaxtyping",
+    "nvtx",
+    "rich>=12",
+    "torch>=2.7",
+    "typing_extensions; python_version<'3.8'",
+]
+
+[tool.uv.extra-build-dependencies]
+# match-runtime: build against the same torch that gets installed, otherwise uv
+# can resolve a different CUDA build of torch into the isolated build env.
+fused-ssim = [{ requirement = "torch", match-runtime = true }]
+gsplat = [{ requirement = "torch", match-runtime = true }]
+
+# building 3dgut takes a lot of time and we currently do not need it
+[tool.uv.extra-build-variables]
+gsplat = { BUILD_3DGUT = "0" }
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu129", extra = "cu12" },
+    { index = "pytorch-cu132", extra = "cu13" },
+]
+torchvision = [
+    { index = "pytorch-cu129", extra = "cu12" },
+    { index = "pytorch-cu132", extra = "cu13" },
+]

@@ -1,0 +1,70 @@
+<section id="timeline" data-section="timeline">
+  <h2>⏱️ Performance Timeline</h2>
+  {% if timings_csv_href %}
+    <p class="note"><a href="{{ timings_csv_href }}" download>Timing CSV</a></p>
+  {% endif %}
+  {% if timing_group_rows %}
+    <h3>Grouped Timings</h3>
+    <table class="size-table timing-group-table sortable-table" data-table-id="timing-groups">
+      <thead>
+        <tr>
+          <th data-sort-column="label" data-sort-type="text">Label</th>
+          <th data-sort-column="elapsed_ms" data-sort-type="number">Duration</th>
+          <th data-sort-column="cuda_elapsed_ms" data-sort-type="number">CUDA</th>
+          <th data-sort-column="percent" data-sort-type="number">%</th>
+          <th data-sort-column="events" data-sort-type="number">Events</th>
+          <th data-sort-column="source" data-sort-type="text">Source</th>
+          <th data-sort-column="transforms" data-sort-type="text">Transforms</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in timing_group_rows %}
+          <tr title="{{ row.event_indices }}">
+            <th scope="row" data-sort-value="{{ row.timing_label }}">{{ row.timing_label }}</th>
+            <td data-sort-value="{{ row.elapsed_ms_value }}">{{ row.elapsed_ms }}</td>
+            <td data-sort-value="{{ row.cuda_elapsed_ms_value }}">{{ row.cuda_elapsed_ms }}</td>
+            <td data-sort-value="{{ row.percent_value }}">{{ row.percent }}</td>
+            <td data-sort-value="{{ row.event_count }}">{{ row.event_count }}</td>
+            <td data-sort-value="{{ row.timing_label_source }}">{{ row.timing_label_source }}</td>
+            <td data-sort-value="{{ row.transforms }}">{{ row.transforms }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+  {% if timeline_rows %}
+    <table class="size-table timeline-table sortable-table" data-table-id="timeline">
+      <!-- Preserve class="size-table timeline-table" substring for integration tests -->
+      <thead>
+        <tr>
+          <th data-sort-column="index" data-sort-type="number">Operation</th>
+          <th data-sort-column="fields" data-sort-type="text">Fields</th>
+          <th data-sort-column="elapsed_ms" data-sort-type="number">Duration</th>
+          <th data-sort-column="percent" data-sort-type="number">%</th>
+          <th>Share</th>
+          <th data-sort-column="category" data-sort-type="text">Category</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in timeline_rows %}
+          <tr title="{{ row.tooltip }}">
+            <th scope="row" data-sort-value="{{ row.index }}">#{{ "%02d"|format(row.index) }} {{ row.op_type }}</th>
+            <td>
+              <span class="field-summary" data-sort-value="{{ row.field_summary }}">{{ row.field_summary }}</span>
+            </td>
+            <td data-sort-value="{{ row.elapsed_ms_value }}">{{ row.elapsed_ms }}</td>
+            <td data-sort-value="{{ row.percent_value }}">{{ row.percent }}</td>
+            <td>
+              <div class="progress-track">
+                <span class="progress-fill category-{{ row.category }}" style="width:{{ row.width }}%"></span>
+              </div>
+            </td>
+            <td data-sort-value="{{ row.category }}">{{ row.category_label }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="empty">No operations recorded.</p>
+  {% endif %}
+</section>
