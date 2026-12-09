@@ -23,6 +23,15 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--input", type=Path, required=True, help="Input scene: a 3DGS-INRIA .ply file")
     parser.add_argument("--output", type=Path, required=True, help="Output directory for sweep artifacts")
     parser.add_argument(
+        "--test-every",
+        type=int,
+        default=8,
+        help=(
+            "Every N images there is a test image, as in compact/finetune (default: 8). "
+            "COLMAP only: Blender datasets have their own test split."
+        ),
+    )
+    parser.add_argument(
         "--attributes",
         nargs="+",
         choices=ATTRIBUTE_CHOICES,
@@ -101,6 +110,7 @@ def main(argv: list[str] | None = None) -> None:
     cfg = AblationConfig(
         dataset_path=args.dataset_path,
         model_path=args.input,
+        test_every=args.test_every,
         output_dir=args.output,
         attributes=attributes,
         k_values=args.k_values,

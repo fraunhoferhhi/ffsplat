@@ -35,6 +35,15 @@ def _build_parser() -> argparse.ArgumentParser:
         help="COLMAP downsample factor. -1 enables auto-resize to max side=1600px (default: -1).",
     )
     parser.add_argument(
+        "--test-every",
+        type=int,
+        default=8,
+        help=(
+            "Every N images there is a test image, as in compact/finetune (default: 8). "
+            "COLMAP only: Blender datasets have their own test split."
+        ),
+    )
+    parser.add_argument(
         "--device",
         type=str,
         default=default_device(),
@@ -74,6 +83,7 @@ def main(argv: list[str] | None = None) -> None:
         output_root=args.output,
         manifest_path=args.manifest,
         eval_data_factor=int(args.eval_data_factor),
+        test_every=args.test_every,
         device=args.device,
         compute_lpips=not bool(args.no_lpips),
         compute_dreamsim=bool(args.dreamsim),

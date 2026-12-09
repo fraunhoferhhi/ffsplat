@@ -62,7 +62,7 @@ class TrainConfig:
     train_data_factor: int = 1
     # Downsample factor for evaluation (COLMAP only). Defaults to auto-1600px.
     eval_data_factor: int = -1
-    # Every N images there is a test image
+    # Every N images there is a test image. COLMAP only: Blender datasets have their own test split.
     test_every: int = 8
     # Seed of random, numpy and torch; fine-tuning also starts each random step of its encoder from it
     seed: int = 42

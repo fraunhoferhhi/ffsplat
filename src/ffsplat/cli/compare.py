@@ -117,6 +117,7 @@ class CompareConfig:
     output_formats: list[str]
     dataset_path: Path | None = None
     eval_data_factor: int = -1
+    test_every: int = 8
     report_html: Path | None = None
     device: str = field(default_factory=default_device)
     reference_format: str | None = None
@@ -663,7 +664,11 @@ def run_compare(cfg: CompareConfig) -> None:
     baseline_run: EvaluationRun | None = None
     if cfg.dataset_path is not None:
         dataset = load_dataset(
-            cfg.dataset_path, quiet=cfg.quiet, factor=cfg.eval_data_factor, disable_progress=cfg.no_progress
+            cfg.dataset_path,
+            quiet=cfg.quiet,
+            factor=cfg.eval_data_factor,
+            test_every=cfg.test_every,
+            disable_progress=cfg.no_progress,
         )
         baseline = BaselineMetrics(size_bytes=input_size_bytes)
         if not cfg.quiet:
@@ -907,6 +912,15 @@ def _build_parser() -> ArgumentParser:
             "values >1 use images_<factor> (created from images/ if missing)."
         ),
     )
+    parser.add_argument(
+        "--test-every",
+        type=int,
+        default=8,
+        help=(
+            "Every N images there is a test image, as in compact/finetune (default: 8). "
+            "COLMAP only: Blender datasets have their own test split."
+        ),
+    )
     parser.add_argument("--report-html", type=Path, help="Directory for HTML report outputs")
     parser.add_argument("--no-lpips", action="store_true", help="Skip LPIPS metric during evaluation")
     parser.add_argument("--no-dreamsim", action="store_true", help="Skip DreamSim metric during evaluation")
@@ -971,6 +985,7 @@ def main() -> None:
         submethod=cfg.submethod,
         dataset_path=cfg.dataset_path,
         eval_data_factor=cfg.eval_data_factor,
+        test_every=cfg.test_every,
         report_html=cfg.report_html,
         no_lpips=cfg.no_lpips,
         no_dreamsim=cfg.no_dreamsim,

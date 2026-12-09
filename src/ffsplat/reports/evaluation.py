@@ -127,9 +127,10 @@ def load_dataset(
     *,
     quiet: bool = False,
     factor: int | None = None,
+    test_every: int = 8,
     disable_progress: bool | None = None,
 ) -> Dataset:
-    """Load a dataset from path, automatically detecting COLMAP vs Blender."""
+    """Load a dataset from path, automatically detecting COLMAP vs Blender. Blender has its own test split."""
     if disable_progress is None:
         disable_progress = quiet or os.getenv("FFSPLAT_NO_PROGRESS") == "1" or not sys.stderr.isatty()
     colmap_dir = dataset_path / "sparse" / "0"
@@ -138,9 +139,13 @@ def load_dataset(
     parser: Any
     if colmap_dir.exists():
         if factor is not None:
-            parser = ColmapParser(str(dataset_path), factor=factor, disable_progress=disable_progress, quiet=quiet)
+            parser = ColmapParser(
+                str(dataset_path), factor=factor, test_every=test_every, disable_progress=disable_progress, quiet=quiet
+            )
         else:
-            parser = ColmapParser(str(dataset_path), disable_progress=disable_progress, quiet=quiet)
+            parser = ColmapParser(
+                str(dataset_path), test_every=test_every, disable_progress=disable_progress, quiet=quiet
+            )
     elif (dataset_path / "transforms_train.json").exists():
         parser = BlenderParser(str(dataset_path), disable_progress=disable_progress, quiet=quiet)
     else:

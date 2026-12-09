@@ -38,12 +38,10 @@ from ..coding.scene_encoder import (
     encode_gaussians_to_memory,
     process_operation,
 )
-from ..datasets.blenderparser import BlenderParser
-from ..datasets.colmapparser import ColmapParser
 from ..datasets.dataset import Dataset
 from ..models.transformations import get_dynamic_params
 from ..render.viewer import CameraState, Viewer
-from ..reports import EvaluationConfig, EvaluationRun, ViewSample, evaluate_gaussians, write_html_report
+from ..reports import EvaluationConfig, EvaluationRun, ViewSample, evaluate_gaussians, load_dataset, write_html_report
 from ..reports.attribute_stats import compute_attribute_stats, compute_raw_field_bytes
 from ..reports.html import _format_field_summary
 from ..storage import SceneContainer, ingest_container, write_container_to_path
@@ -554,6 +552,7 @@ class InteractiveConversionTool:
         input_path: Path,
         input_format: str,
         dataset_path: Path,
+        test_every: int,
         results_path: Path,
         port: int = 8080,
         verbose: bool = False,
@@ -625,17 +624,7 @@ class InteractiveConversionTool:
 
         # third tab: evaluation
         if dataset_path is not None:
-            colmap_path = os.path.join(dataset_path, "sparse/0/")
-            if not os.path.exists(colmap_path):
-                colmap_path = os.path.join(dataset_path, "sparse")
-            if os.path.exists(colmap_path):
-                dataparser = ColmapParser(str(dataset_path))
-            elif os.path.exists(os.path.join(dataset_path, "transforms_train.json")):
-                dataparser = BlenderParser(str(dataset_path))
-            else:
-                raise ValueError("could not identify type of dataset")
-
-            self.dataset = Dataset(dataparser)
+            self.dataset = load_dataset(dataset_path, test_every=test_every)
         self.viewer.add_eval(self.full_evaluation)
 
         # input gaussians are added to the scenes
@@ -1949,6 +1938,15 @@ def main() -> None:
     )
 
     parser.add_argument("--dataset-path", type=Path, required=False, help="Path to dataset for evaluation")
+    parser.add_argument(
+        "--test-every",
+        type=int,
+        default=8,
+        help=(
+            "Every N images there is a test image, as in compact/finetune (default: 8). "
+            "COLMAP only: Blender datasets have their own test split."
+        ),
+    )
     parser.add_argument("--results-path", type=Path, required=False, help="Path to save images from evaluation")
     parser.add_argument("--port", type=int, default=8080, help="Port for the viewer server (default: 8080)")
     parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
@@ -1965,6 +1963,7 @@ def main() -> None:
         input_path=cfg.input,
         input_format=cfg.input_format,
         dataset_path=cfg.dataset_path,
+        test_every=cfg.test_every,
         results_path=cfg.results_path,
         port=cfg.port,
         verbose=cfg.verbose,

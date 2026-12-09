@@ -536,6 +536,15 @@ def main() -> None:
             "values >1 use images_<factor> (created from images/ if missing)."
         ),
     )
+    parser.add_argument(
+        "--test-every",
+        type=int,
+        default=8,
+        help=(
+            "Every N images there is a test image, as in compact/finetune (default: 8). "
+            "COLMAP only: Blender datasets have their own test split."
+        ),
+    )
     parser.add_argument("--input", type=Path, action="append", required=True, help="Input file or directory path.")
     parser.add_argument(
         "--input-format",
@@ -645,6 +654,7 @@ def main() -> None:
         args.dataset_path,
         quiet=args.quiet,
         factor=args.eval_data_factor,
+        test_every=args.test_every,
         disable_progress=args.no_progress,
     )
     enabled_metrics = _get_enabled_metrics(

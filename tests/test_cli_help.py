@@ -32,3 +32,14 @@ def test_command_help(command: str, monkeypatch: pytest.MonkeyPatch, capsys: pyt
         root_cli.main()
     assert exit_info.value.code in (0, None)
     assert "--help" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("command", [command for command in COMMANDS if command not in ("view", "html")])
+def test_commands_on_test_views_take_the_split(
+    command: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Every command that renders the test views of a dataset uses the hold-out split it is given."""
+    monkeypatch.setattr(sys, "argv", ["ffsplat", command, "--help"])
+    with pytest.raises(SystemExit):
+        root_cli.main()
+    assert "--test-every" in capsys.readouterr().out

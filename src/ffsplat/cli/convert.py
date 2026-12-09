@@ -132,6 +132,15 @@ def _build_parser() -> ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--test-every",
+        type=int,
+        default=8,
+        help=(
+            "Every N images there is a test image, as in compact/finetune (default: 8). "
+            "COLMAP only: Blender datasets have their own test split."
+        ),
+    )
+    parser.add_argument(
         "--no-lpips",
         action="store_true",
         help="Skip LPIPS metric during dataset evaluation.",
@@ -382,6 +391,7 @@ def _maybe_run_dataset_evaluation(
         payload = _run_dataset_evaluation(
             dataset_path=cfg.dataset_path,
             eval_data_factor=cfg.eval_data_factor,
+            test_every=cfg.test_every,
             report=report,
             baseline_gaussians=gaussians,
             input_path=cfg.input,
@@ -676,6 +686,7 @@ def _run_dataset_evaluation(
     *,
     dataset_path: Path,
     eval_data_factor: int,
+    test_every: int,
     report: ReportContext | None,
     baseline_gaussians: Gaussians,
     input_path: Path,
@@ -689,7 +700,7 @@ def _run_dataset_evaluation(
     output_container: SceneContainer | None,
     quiet: bool,
 ) -> EvaluationPayload:
-    dataset = load_dataset(dataset_path, quiet=quiet, factor=eval_data_factor)
+    dataset = load_dataset(dataset_path, quiet=quiet, factor=eval_data_factor, test_every=test_every)
     save_renders = report is not None and report.level == "full"
 
     assets_root.mkdir(parents=True, exist_ok=True)

@@ -66,6 +66,7 @@ class AblationConfig:
     output_root: Path
     manifest_path: Path | None
     eval_data_factor: int
+    test_every: int
     device: str
     compute_lpips: bool
     compute_dreamsim: bool
@@ -254,7 +255,9 @@ def run_format_ablation(cfg: AblationConfig) -> None:
             verbose=False,
         ).to(cfg.device)
 
-        dataset = load_dataset(cfg.dataset_path, quiet=cfg.quiet, factor=cfg.eval_data_factor)
+        dataset = load_dataset(
+            cfg.dataset_path, quiet=cfg.quiet, factor=cfg.eval_data_factor, test_every=cfg.test_every
+        )
         eval_cfg = EvaluationConfig(
             device=cfg.device,
             compute_lpips=cfg.compute_lpips,

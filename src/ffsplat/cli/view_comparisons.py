@@ -146,6 +146,15 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--test-every",
+        type=int,
+        default=8,
+        help=(
+            "Every N images there is a test image, as in compact/finetune (default: 8). "
+            "COLMAP only: Blender datasets have their own test split."
+        ),
+    )
+    parser.add_argument(
         "--eval-img-indices",
         type=str,
         default=None,
@@ -633,6 +642,7 @@ def run(cfg: argparse.Namespace, source_specs: list[SourceSpec]) -> Path:
         cfg.dataset_path,
         quiet=cfg.quiet,
         factor=cfg.eval_data_factor,
+        test_every=cfg.test_every,
         disable_progress=cfg.no_progress,
     )
     selected_eval_indices = _select_eval_views(dataset, requested_eval_indices)

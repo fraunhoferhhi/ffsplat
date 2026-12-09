@@ -63,6 +63,7 @@ class SweepConfig:
     no_run_dir: bool
     dataset_path: Path
     eval_data_factor: int
+    test_every: int
     report_html: Path | None
     export_3dgszip_csv: Path | None
     submethod: str | None
@@ -513,7 +514,11 @@ def run_sweep(cfg: SweepConfig) -> None:
         print(style(loaded_note, fg=FG_GRAY, dim=True, enabled=use_color), file=console_out)
 
     dataset = load_dataset(
-        cfg.dataset_path, quiet=cfg.quiet, factor=cfg.eval_data_factor, disable_progress=cfg.no_progress
+        cfg.dataset_path,
+        quiet=cfg.quiet,
+        factor=cfg.eval_data_factor,
+        test_every=cfg.test_every,
+        disable_progress=cfg.no_progress,
     )
     baseline = BaselineMetrics(size_bytes=input_size_bytes)
     enabled_metrics = _get_enabled_metrics(cfg)
@@ -779,6 +784,15 @@ def _build_parser() -> ArgumentParser:
             "values >1 use images_<factor> (created from images/ if missing)."
         ),
     )
+    parser.add_argument(
+        "--test-every",
+        type=int,
+        default=8,
+        help=(
+            "Every N images there is a test image, as in compact/finetune (default: 8). "
+            "COLMAP only: Blender datasets have their own test split."
+        ),
+    )
     parser.add_argument("--report-html", type=Path, help="Directory for HTML report outputs")
     parser.add_argument("--no-lpips", action="store_true", help="Skip LPIPS metric during evaluation")
     parser.add_argument("--no-dreamsim", action="store_true", help="Skip DreamSim metric during evaluation")
@@ -882,6 +896,7 @@ def main() -> None:
         no_run_dir=args.no_run_dir,
         dataset_path=args.dataset_path,
         eval_data_factor=args.eval_data_factor,
+        test_every=args.test_every,
         report_html=args.report_html,
         export_3dgszip_csv=args.export_3dgszip_csv,
         submethod=args.submethod,
