@@ -30,7 +30,7 @@ from ..storage import SceneContainer, ingest_container, tensor_to_bytes
 from ..utils.device import default_device
 from ..utils.units import bytes_to_megabytes
 from .dataset_args import DATASET_KINDS, add_dataset_args
-from .format_discovery import OUTPUT_FORMAT_HELP, check_output_format
+from .format_discovery import INPUT_FORMAT_HELP, OUTPUT_FORMAT_HELP, check_output_format
 from .input_format_infer import resolve_input_format
 
 _REPORT_LEVEL_CHOICES = ("off", "stats", "full")
@@ -55,7 +55,7 @@ def _build_parser() -> ArgumentParser:
         "--input-format",
         type=str,
         default=None,
-        help="Input format (e.g., 3DGS-INRIA.ply)",
+        help=INPUT_FORMAT_HELP,
     )
     parser.add_argument(
         "--output",

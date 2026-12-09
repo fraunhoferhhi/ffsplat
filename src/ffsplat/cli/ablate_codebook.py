@@ -16,11 +16,14 @@ from ..experiments.codebook_ablation import (
     run_codebook_ablation,
 )
 from .dataset_args import add_dataset_args
+from .format_discovery import INPUT_FORMAT_HELP
+from .input_format_infer import resolve_input_format
 
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run codebook quantization ablations using ffsplat")
-    parser.add_argument("--input", type=Path, required=True, help="Input scene: a 3DGS-INRIA .ply file")
+    parser.add_argument("--input", type=Path, required=True, help="Input scene file or directory")
+    parser.add_argument("--input-format", type=str, default=None, help=INPUT_FORMAT_HELP)
     parser.add_argument("--output", type=Path, required=True, help="Output directory for sweep artifacts")
     add_dataset_args(parser)
     parser.add_argument(
@@ -90,6 +93,9 @@ def main(argv: list[str] | None = None) -> None:
 
     logging.basicConfig(level=getattr(logging, args.log_level.upper(), logging.INFO))
 
+    input_format = resolve_input_format(input_path=args.input, input_format=args.input_format, verbose=False)
+    if input_format is None:
+        parser.error("--input-format is required when it cannot be inferred from --input.")
     profile_descriptor = get_profile_descriptor(args.base_format)
     if args.attributes is None:
         attributes = list(profile_descriptor.attribute_choices)
@@ -102,6 +108,7 @@ def main(argv: list[str] | None = None) -> None:
     cfg = AblationConfig(
         dataset_path=args.dataset_path,
         model_path=args.input,
+        input_format=input_format,
         eval_data_factor=args.eval_data_factor,
         test_every=args.test_every,
         output_dir=args.output,

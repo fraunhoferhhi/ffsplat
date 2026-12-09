@@ -1,4 +1,4 @@
-"""The names of the bundled formats and the check of --output-format."""
+"""The names of the bundled formats, the check of --output-format and the help of --input-format."""
 
 from __future__ import annotations
 
@@ -21,4 +21,9 @@ def check_output_format(parser: ArgumentParser, value: str) -> None:
         parser.error(f"--output-format {value}: neither a bundled format ({', '.join(formats)}) nor a YAML file")
 
 
+INPUT_FORMAT_HELP = (
+    "Format of --input: 3DGS-INRIA.ply (a ply without higher SH bands is read as 3DGS-INRIA-nosh.ply), "
+    "SOG-XT (a .sog-xt file or a folder with meta.json) or smurfx (a folder with container_meta.yaml, as the other "
+    "ffsplat formats write). Inferred from --input when omitted."
+)
 OUTPUT_FORMAT_HELP = f"a bundled format ({', '.join(discover_output_formats())}) or the path to a format YAML file"

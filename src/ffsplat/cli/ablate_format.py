@@ -9,13 +9,14 @@ from pathlib import Path
 from ..experiments.format_ablation import AblationConfig, run_format_ablation
 from ..utils.device import default_device
 from .dataset_args import add_dataset_args
+from .format_discovery import INPUT_FORMAT_HELP
 from .input_format_infer import resolve_input_format
 
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run an ablation ladder for a format configuration.")
     parser.add_argument("--input", type=Path, required=True, help="Input scene file (e.g. 3DGS-INRIA .ply).")
-    parser.add_argument("--input-format", type=str, default=None, help="Input format (default: inferred from --input).")
+    parser.add_argument("--input-format", type=str, default=None, help=INPUT_FORMAT_HELP)
     parser.add_argument("--output", type=Path, required=True, help="Root output directory for ablation artifacts.")
     add_dataset_args(parser)
     parser.add_argument(

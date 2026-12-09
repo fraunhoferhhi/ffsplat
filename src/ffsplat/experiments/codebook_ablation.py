@@ -103,6 +103,7 @@ class AblationConfig:
     k_values: Sequence[int]
     quantizers: Sequence[str]
     init_modes: Sequence[str]
+    input_format: str = "3DGS-INRIA.ply"
     base_format: str = DEFAULT_BASE_FORMAT
     renderer_label: str = "ablation"
     measure_lpips: bool = True
@@ -808,7 +809,7 @@ def run_codebook_ablation(config: AblationConfig) -> None:
 
     baseline_gaussians = decode_gaussians(
         config.model_path,
-        "3DGS-INRIA.ply",
+        config.input_format,
         verbose=not config.quiet,
     ).to("cuda")
     baseline_run = evaluate_gaussians(gaussians=baseline_gaussians, dataset=dataset, config=evaluation_options)

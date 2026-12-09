@@ -47,7 +47,7 @@ from ..reports.evaluation import load_dataset
 from ..reports.html import write_compare_summary_html, write_html_report
 from ..utils.device import default_device
 from .dataset_args import add_dataset_args
-from .format_discovery import OUTPUT_FORMAT_HELP, check_output_format
+from .format_discovery import INPUT_FORMAT_HELP, OUTPUT_FORMAT_HELP, check_output_format
 from .input_format_infer import resolve_input_format
 
 JSON_INDENT = 2
@@ -759,7 +759,7 @@ def _build_parser() -> ArgumentParser:
         description="Sweep a single output configuration over one or more parameters.",
     )
     parser.add_argument("--input", type=Path, required=True, help="Input scene file or directory")
-    parser.add_argument("--input-format", type=str, default=None, help="Input scene format")
+    parser.add_argument("--input-format", type=str, default=None, help=INPUT_FORMAT_HELP)
     parser.add_argument("--output", type=Path, required=True, help="Root directory for sweep outputs")
     parser.add_argument(
         "--no-run-dir",

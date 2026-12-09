@@ -27,7 +27,7 @@ from ..reports.evaluation import (
 from ..storage import SceneContainer
 from ..utils.device import default_device
 from .dataset_args import add_dataset_args
-from .format_discovery import OUTPUT_FORMAT_HELP, check_output_format
+from .format_discovery import INPUT_FORMAT_HELP, OUTPUT_FORMAT_HELP, check_output_format
 from .input_format_infer import resolve_input_format
 
 LOGGER = logging.getLogger(__name__)
@@ -85,7 +85,7 @@ def _build_parser() -> ArgumentParser:
         "--input-format",
         type=str,
         default=None,
-        help="Input format (e.g. 3DGS-INRIA.ply); inferred from --input when not given",
+        help=INPUT_FORMAT_HELP,
     )
     parser.add_argument(
         "--output-format",

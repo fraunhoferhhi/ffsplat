@@ -40,6 +40,7 @@ from ..reports.html import write_html_report
 from ..storage import SceneContainer, ingest_container
 from ..utils.device import default_device
 from .dataset_args import add_dataset_args
+from .format_discovery import INPUT_FORMAT_HELP
 from .input_format_infer import resolve_input_format
 
 JSON_INDENT = 2
@@ -534,11 +535,7 @@ def main() -> None:
         type=str,
         action="append",
         default=None,
-        help=(
-            "Input format. Provide once to apply globally, or once per --input. Inferred when omitted. "
-            "Supports SOG-XT (a folder or a .sog-xt archive with meta.json; unzip a published scene first), "
-            "smurfx (any ffsplat container) and 3DGS-INRIA.ply."
-        ),
+        help=f"{INPUT_FORMAT_HELP} Give it once for all inputs or once per --input.",
     )
     parser.add_argument(
         "--label",

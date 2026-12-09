@@ -19,7 +19,15 @@ def _build_parser() -> ArgumentParser:
         prog="ffsplat html",
         description="Write an HTML viewer for existing SOG-XT archives.",
     )
-    parser.add_argument("--input", type=Path, required=True, help="Input .sog-xt archive or scene directory.")
+    parser.add_argument(
+        "--input",
+        type=Path,
+        required=True,
+        help=(
+            "SOG-XT scene: a .sog-xt file or a folder with meta.json; with --multi-scene a folder searched for them. "
+            "html reads SOG-XT only: convert other formats first (ffsplat convert --output-format SOG-XT)."
+        ),
+    )
     parser.add_argument("--output", type=Path, help="Output HTML path.")
     parser.add_argument("--bundled", action="store_true", help="Embed scene data in one HTML file.")
     parser.add_argument(

@@ -45,7 +45,7 @@ from ..cli.convert import (
     _maybe_run_dataset_evaluation,
     _validate_input,
 )
-from ..cli.format_discovery import discover_output_formats
+from ..cli.format_discovery import INPUT_FORMAT_HELP, discover_output_formats
 from ..cli.metrics import format_metric_label, get_metric_spec
 from ..cli.pretty import (
     FG_GRAY,
@@ -877,7 +877,7 @@ def _build_parser() -> ArgumentParser:
         description="Compare a single scene across multiple output configurations",
     )
     parser.add_argument("--input", type=Path, required=True, help="Input scene file or directory")
-    parser.add_argument("--input-format", type=str, default=None, help="Input scene format")
+    parser.add_argument("--input-format", type=str, default=None, help=INPUT_FORMAT_HELP)
     parser.add_argument("--output", type=Path, required=True, help="Root directory for comparison outputs")
     parser.add_argument(
         "--no-run-dir",

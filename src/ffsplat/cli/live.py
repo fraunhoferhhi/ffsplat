@@ -30,7 +30,7 @@ from torch import Tensor
 
 from ..cli import convert as convert_cli
 from ..cli.eval import get_directory_size
-from ..cli.format_discovery import discover_output_formats
+from ..cli.format_discovery import INPUT_FORMAT_HELP, discover_output_formats
 from ..coding.scene_decoder import CONTAINER_INPUT_FORMATS, decode_gaussians
 from ..coding.scene_encoder import (
     EncodingParams,
@@ -1940,7 +1940,7 @@ def main() -> None:
         "--input-format",
         type=str,
         default=None,
-        help="Input format",
+        help=INPUT_FORMAT_HELP,
     )
 
     add_dataset_args(
