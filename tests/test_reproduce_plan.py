@@ -281,7 +281,7 @@ def test_finetune_and_compact_defaults_are_the_paper_setting() -> None:
     from ffsplat.training.trainer import TrainConfig
 
     ft, cp = FinetuneConfig(), CompactConfig()
-    shared = {"test_every": 8, "ssim_lambda": 0.2, "antialiased": False, "random_bkgd": False, "means_lr": 1.6e-4,
+    shared = {"test_every": 8, "ssim_lambda": 0.2, "random_bkgd": False, "means_lr": 1.6e-4,
               "scales_lr": 5e-3, "opacities_lr": 5e-2, "quats_lr": 1e-3, "sh0_lr": 2.5e-3, "shN_lr": 2.5e-3 / 20}  # fmt: skip
     for cfg in (ft, cp):
         assert {k: getattr(cfg, k) for k in shared} == shared

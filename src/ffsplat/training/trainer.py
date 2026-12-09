@@ -80,8 +80,6 @@ class TrainConfig:
 
     # Weight for SSIM loss
     ssim_lambda: float = 0.2
-    # Anti-aliasing in rasterization. Might slightly hurt quantitative metrics.
-    antialiased: bool = False
     # Use random background for training to discourage transparency
     random_bkgd: bool = False
 
@@ -230,12 +228,9 @@ class Trainer:
         width: int,
         height: int,
         masks: Tensor | None = None,
-        rasterize_mode: Literal["classic", "antialiased"] | None = None,
+        rasterize_mode: Literal["classic", "antialiased"] = "classic",  # as evaluation; the training viewer can switch
         **kwargs: Any,
     ) -> tuple[Tensor, Tensor, dict]:
-        if rasterize_mode is None:
-            rasterize_mode = "antialiased" if self.cfg.antialiased else "classic"
-
         render_colors, render_alphas, info = rasterization(
             means=means,
             quats=quats,
