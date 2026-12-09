@@ -115,7 +115,10 @@ def _build_parser() -> ArgumentParser:
     parser.add_argument(
         "--quiet",
         action="store_true",
-        help="Suppress CLI report output while still writing JSON/HTML assets.",
+        help=(
+            "Hide the report table and the dataset reader's messages and progress bars; the last line and the "
+            "--report-json/--report-html files stay."
+        ),
     )
     add_dataset_args(
         parser,

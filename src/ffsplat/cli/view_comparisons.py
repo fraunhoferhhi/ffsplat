@@ -186,7 +186,14 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Device for decoding and rendering (default: cuda if torch finds a GPU, else cpu); rendering needs cuda",
     )
     parser.add_argument("--no-progress", action="store_true", help="Disable tqdm progress bars during dataset loading.")
-    parser.add_argument("--quiet", action="store_true", help="Reduce CLI output.")
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help=(
+            "Hide the dataset reader's messages, the warnings about --rendered-input images and the path of the "
+            "written fragment."
+        ),
+    )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logs.")
     return parser
 

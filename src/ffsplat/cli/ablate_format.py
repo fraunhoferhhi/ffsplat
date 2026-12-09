@@ -42,12 +42,16 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Where to write the summary CSV (default: <output>/ablation.csv).",
     )
-    parser.add_argument("--quiet", action="store_true", help="Reduce dataset loading noise.")
     parser.add_argument(
-        "--log-level",
-        default="INFO",
-        choices=("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"),
-        help="Logging verbosity.",
+        "--quiet",
+        action="store_true",
+        help=(
+            "Hide the run directory line, the progress table, the step log and the dataset reader's messages "
+            "(the results are still written to --output)."
+        ),
+    )
+    parser.add_argument(
+        "--verbose", action="store_true", help="Also print what each operation of the encoding and decoding does."
     )
     return parser
 
@@ -59,7 +63,7 @@ def main(argv: list[str] | None = None) -> None:
     if input_format is None:
         parser.error("--input-format is required when it cannot be inferred from --input.")
 
-    logging.basicConfig(level=getattr(logging, args.log_level.upper(), logging.INFO))
+    logging.basicConfig(level=logging.WARNING if args.quiet else logging.INFO)
 
     cfg = AblationConfig(
         input_path=args.input,
@@ -74,6 +78,7 @@ def main(argv: list[str] | None = None) -> None:
         compute_dreamsim=bool(args.dreamsim),
         csv_path=args.csv_path,
         quiet=bool(args.quiet),
+        verbose=bool(args.verbose),
     )
     run_format_ablation(cfg)
 

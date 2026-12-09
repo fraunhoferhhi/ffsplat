@@ -133,7 +133,7 @@ def load_dataset(
     """Load a dataset from path, automatically detecting COLMAP vs Blender. Blender has its own test split and one
     image size: ``factor`` must be 1 or -1 there."""
     if disable_progress is None:
-        disable_progress = quiet or os.getenv("FFSPLAT_NO_PROGRESS") == "1" or not sys.stderr.isatty()
+        disable_progress = quiet or not sys.stderr.isatty()
     colmap_dir = dataset_path / "sparse" / "0"
     if not colmap_dir.exists():
         colmap_dir = dataset_path / "sparse"

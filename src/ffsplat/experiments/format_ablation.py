@@ -72,6 +72,7 @@ class AblationConfig:
     compute_dreamsim: bool
     csv_path: Path | None
     quiet: bool = False
+    verbose: bool = False
 
 
 def _timestamp_id() -> str:
@@ -252,7 +253,7 @@ def run_format_ablation(cfg: AblationConfig) -> None:
         baseline_gaussians = decode_gaussians(
             cfg.input_path,
             cfg.input_format,
-            verbose=False,
+            verbose=cfg.verbose,
         ).to(cfg.device)
 
         dataset = load_dataset(
@@ -353,7 +354,7 @@ def run_format_ablation(cfg: AblationConfig) -> None:
             encoded_scene = encode_gaussians_to_memory(
                 gaussians=baseline_gaussians,
                 encoding_params=encoding_params,
-                verbose=False,
+                verbose=cfg.verbose,
                 report="stats",
                 report_output_path=container_dir,
             )
@@ -367,7 +368,7 @@ def run_format_ablation(cfg: AblationConfig) -> None:
             compressed_gaussians = decode_gaussians(
                 encoded_scene.container,
                 "smurfx",
-                verbose=False,
+                verbose=cfg.verbose,
             ).to(cfg.device)
             decode_seconds = time.perf_counter() - decode_start
 

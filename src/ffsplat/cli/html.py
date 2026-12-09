@@ -126,7 +126,7 @@ def _build_parser() -> ArgumentParser:
         help="Initial comma-separated semantic viewer regions.",
     )
     parser.add_argument("--multi-scene", action="store_true", help="Write a viewer for all archives below --input.")
-    parser.add_argument("--quiet", action="store_true", help="Suppress success output.")
+    parser.add_argument("--quiet", action="store_true", help="Do not print the path of the written page.")
     return parser
 
 

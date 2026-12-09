@@ -161,7 +161,7 @@ def _build_parser() -> ArgumentParser:
     parser.add_argument(
         "--quiet",
         action="store_true",
-        help="Reduce log verbosity.",
+        help="Hide the progress log and the messages of the dataset reader, encoder and decoder; the table stays.",
     )
     return parser
 

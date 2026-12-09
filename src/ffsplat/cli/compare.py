@@ -905,7 +905,14 @@ def _build_parser() -> ArgumentParser:
     parser.add_argument("--no-lpips", action="store_true", help="Skip LPIPS metric during evaluation")
     parser.add_argument("--dreamsim", action="store_true", help="Also compute DreamSim (slow, downloads weights).")
     parser.add_argument("--no-progress", action="store_true", help="Disable tqdm progress bars during dataset loading")
-    parser.add_argument("--quiet", action="store_true", help="Suppress the CLI table output")
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help=(
+            "Hide the run directory line, the progress table, the failure summary and the dataset reader's messages "
+            "(the results are still written to --output)."
+        ),
+    )
     parser.add_argument("--keep-going", action="store_true", help="Continue despite format failures")
     parser.add_argument(
         "--export-3dgszip-csv",

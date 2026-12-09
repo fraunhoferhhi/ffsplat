@@ -587,7 +587,14 @@ def main() -> None:
     parser.add_argument("--no-lpips", action="store_true", help="Skip LPIPS computation.")
     parser.add_argument("--dreamsim", action="store_true", help="Also compute DreamSim (slow, downloads weights).")
     parser.add_argument("--no-progress", action="store_true", help="Disable tqdm progress bars during dataset loading.")
-    parser.add_argument("--quiet", action="store_true", help="Print one line per input instead of the table.")
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help=(
+            "Print one line per input instead of the table, and hide the run directory line and the dataset "
+            "reader's messages (its progress bars: --no-progress)."
+        ),
+    )
     parser.add_argument(
         "--device",
         type=str,

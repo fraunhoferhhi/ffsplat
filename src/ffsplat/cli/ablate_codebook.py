@@ -62,12 +62,6 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-lpips", action="store_true", help="Skip LPIPS metric during evaluation.")
     parser.add_argument("--dreamsim", action="store_true", help="Also compute DreamSim (slow, downloads weights).")
     parser.add_argument(
-        "--log-level",
-        default="INFO",
-        choices=("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"),
-        help="Logging verbosity",
-    )
-    parser.add_argument(
         "--early-stop-drop",
         type=float,
         default=2.0,
@@ -83,7 +77,12 @@ def _build_parser() -> argparse.ArgumentParser:
         default="SUMMARY.jsonl",
         help="Summary file name",
     )
-    parser.add_argument("--quiet", action="store_true", help="Reduce logging noise from dataset loading")
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Hide the progress log and the messages of the dataset reader and the decoder (results are still written).",
+    )
+    parser.add_argument("--verbose", action="store_true", help="Also log the K values skipped after pruning.")
     return parser
 
 
@@ -91,7 +90,9 @@ def main(argv: list[str] | None = None) -> None:
     parser = _build_parser()
     args = parser.parse_args(argv)
 
-    logging.basicConfig(level=getattr(logging, args.log_level.upper(), logging.INFO))
+    logging.basicConfig(level=logging.WARNING if args.quiet else logging.INFO)
+    if args.verbose:
+        logging.getLogger("ffsplat").setLevel(logging.DEBUG)
 
     input_format = resolve_input_format(input_path=args.input, input_format=args.input_format, verbose=False)
     if input_format is None:
