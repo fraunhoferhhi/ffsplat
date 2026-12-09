@@ -9,7 +9,8 @@ The last two sections say what to change for another size and for your own photo
 
 ![A photo of the Truck scene next to a render of the 1 MB scene from the same viewpoint](images/tutorial_truck.jpg)
 
-_Left: one of the photos, which no step trained on. Right: the 1 MB scene, rendered from the same viewpoint._
+_Left: one of the photos, which no step trained on. Right: the 1 MB scene, rendered from the same viewpoint. Photo:
+[Tanks and Temples](https://www.tanksandtemples.org/) (Knapitsch et al., 2017), CC BY 4.0._
 
 ## The idea
 

@@ -73,6 +73,13 @@ SOFTWARE.
 synthetic dataset (Mildenhall et al., 2020); the Blender model "chair" is by 1DInc, CC0. Details:
 `tests/data/README.md`.
 
+## Images in the documentation
+
+Two images show photos of public datasets next to renders of our models, and are not under ffsplat's license:
+`docs/images/tutorial_truck.jpg` has a photo of the "Truck" scene of [Tanks and Temples](https://www.tanksandtemples.org/)
+(A. Knapitsch et al., 2017; the benchmark data is published under CC BY 4.0), and `docs/images/report.jpg` a photo of
+the "Garden" scene of [Mip-NeRF 360](https://jonbarron.info/mipnerf360/) (J. T. Barron et al., 2022).
+
 ## Runtime dependencies
 
 Dependencies are installed by the package manager, not distributed with ffsplat; see `pyproject.toml`. Two of them ship
