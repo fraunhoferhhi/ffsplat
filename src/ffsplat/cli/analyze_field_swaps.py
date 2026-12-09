@@ -5,13 +5,13 @@ import json
 import logging
 import math
 import time
+from argparse import ArgumentParser
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 import torch
-from jsonargparse import ArgumentParser
 
 from ..coding.scene_decoder import decode_gaussians
 from ..coding.scene_encoder import encode_gaussians_to_memory
@@ -89,7 +89,7 @@ def _build_parser() -> ArgumentParser:
     parser.add_argument(
         "--output-format",
         default="SOG-web-png",
-        help=f"Format of the lossy snapshot: {OUTPUT_FORMAT_HELP}.",
+        help=f"Format of the lossy snapshot: {OUTPUT_FORMAT_HELP} (default: SOG-web-png).",
     )
     parser.add_argument(
         "--output",
@@ -123,7 +123,7 @@ def _build_parser() -> ArgumentParser:
         "--eval-stride",
         type=int,
         default=1,
-        help="Stride applied to dataset indices to subsample evaluation views.",
+        help="Use every N-th evaluation view (default: 1, all views).",
     )
     parser.add_argument(
         "--max-images",

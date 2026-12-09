@@ -7,14 +7,13 @@ import os
 import re
 import sys
 import time
+from argparse import ArgumentParser
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from itertools import pairwise, product
 from pathlib import Path
 from typing import Any
-
-from jsonargparse import ArgumentParser
 
 from ..cli.benchmark import (
     TABLE_METRICS,

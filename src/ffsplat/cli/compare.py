@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import time
+from argparse import ArgumentParser
 from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -14,8 +15,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
-
-from jsonargparse import ArgumentParser
 
 from ..cli.benchmark import (
     RUN_ID_TIMESTAMP_FORMAT,

@@ -668,7 +668,6 @@ dependencies = [
     { name = "jaxtyping" },
     { name = "jinja2" },
     { name = "jpeglib" },
-    { name = "jsonargparse" },
     { name = "nerfview" },
     { name = "numpy" },
     { name = "opencv-python" },
@@ -739,7 +738,6 @@ requires-dist = [
     { name = "jaxtyping", specifier = ">=0.2.25,<0.3.0" },
     { name = "jinja2", specifier = ">=3.1.4,<4.0.0" },
     { name = "jpeglib", specifier = ">=1.0.2" },
-    { name = "jsonargparse", specifier = ">=4.37.0,<5.0.0" },
     { name = "matplotlib", marker = "extra == 'reconstruct'", specifier = ">=3.10.0" },
     { name = "nerfview", git = "https://github.com/nerfstudio-project/nerfview?rev=4538024fe0d15fd1a0e4d760f3695fc44ca72787" },
     { name = "numpy" },
@@ -1114,18 +1112,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/5a/f4/d7b8c2d3934208963fd2388cf4316043cb6c8e8c7d55780b8d9a45b4f8b2/jpeglib-1.0.2-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:feef6e94c34cf8b27f7a888c1c8567c34686c32b1e6edb16716931e4ee18fece", size = 22754356, upload-time = "2025-09-18T16:45:43.727Z" },
     { url = "https://files.pythonhosted.org/packages/a8/c5/7d9d2e594b897b6c24fae5dcdd345bbcd3098f65e26943a12cb48a5d687d/jpeglib-1.0.2-cp38-abi3-win32.whl", hash = "sha256:0b2d25da03f8710181367a4f1143215ad872c63b61dcad6665258b7ed051a5fb", size = 9394019, upload-time = "2025-09-18T16:45:45.942Z" },
     { url = "https://files.pythonhosted.org/packages/bb/5b/542403cdd0330733eeef421e4adc833d9862ed9b071f1607defe1f5cbe87/jpeglib-1.0.2-cp38-abi3-win_amd64.whl", hash = "sha256:abcc0be1c0b6adbff02b3b42805474fddbf6ac3182d619117a7e7c5cfa8f9bd2", size = 9852148, upload-time = "2025-09-18T16:45:47.928Z" },
-]
-
-[[package]]
-name = "jsonargparse"
-version = "4.49.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pyyaml" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/87/0b/f012466077d803b546955bf827ab30a320ad1550e3167195432cc2d6bfad/jsonargparse-4.49.0.tar.gz", hash = "sha256:9e691a09d937fb4c6bc1f6d3bf6c3546efa03381ea1e64ee10759095f1b14da7", size = 125237, upload-time = "2026-05-15T06:48:44.807Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/61/64/51cbc9044f5b1ee4fb9894fe791f50dfdb52dc080acfafb5818ba19e8c27/jsonargparse-4.49.0-py3-none-any.whl", hash = "sha256:2025880765fd792f6fb9861aa93f26da5f6c350be5d7656321369b22b0d2538e", size = 134834, upload-time = "2026-05-15T06:48:40.76Z" },
 ]
 
 [[package]]

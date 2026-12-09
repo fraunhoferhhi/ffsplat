@@ -1,12 +1,11 @@
 import os
 import shutil
 import sys
+from argparse import ArgumentParser
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
-
-from jsonargparse import ArgumentParser
 
 from ..coding.scene_decoder import CONTAINER_INPUT_FORMATS, decode_gaussians
 from ..coding.scene_encoder import encode_gaussians_to_memory
@@ -79,7 +78,7 @@ def _build_parser() -> ArgumentParser:
         ),
     )
     parser.add_argument(
-        "--seed", type=int, default=0, help="Seed of each random step of the encode (PLAS sorts, k-means)"
+        "--seed", type=int, default=0, help="Seed of each random step of the encode (PLAS sorts, k-means; default: 0)"
     )
     parser.add_argument(
         "--verbose",
@@ -93,7 +92,7 @@ def _build_parser() -> ArgumentParser:
         help=(
             "Report detail level: 'off' skips reporting, 'stats' writes the full HTML/JSON without saving rendered view images, "
             "and 'full' includes rendered view images. Levels 'stats' and 'full' always emit the per-transform trace/narration. "
-            "When --report-html is provided the level defaults to 'full'."
+            "Default: 'off', or 'full' with --report-html, or 'stats' with --report-json or --dataset-path."
         ),
     )
     parser.add_argument(
