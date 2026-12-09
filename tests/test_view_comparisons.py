@@ -1,12 +1,16 @@
+"""Scene options, view selection and crops of scripts/kiss_gs/view_comparisons.py (CPU, tiny images)."""
+
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from ffsplat.cli import view_comparisons as vc_cli
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "kiss_gs"))
+import view_comparisons as vc_cli  # ty: ignore[unresolved-import]
 
 
 def test_parse_source_specs_preserves_mixed_source_order(tmp_path: Path) -> None:
@@ -75,7 +79,7 @@ def test_select_eval_views_overrides_dataset_indices() -> None:
         indices=np.array([], dtype=int),
     )
 
-    selected = vc_cli._select_eval_views(dataset, [1, 3])  # ty: ignore[invalid-argument-type]
+    selected = vc_cli._select_eval_views(dataset, [1, 3])
 
     assert selected == [1, 3]
     assert dataset.indices.tolist() == [20, 40]

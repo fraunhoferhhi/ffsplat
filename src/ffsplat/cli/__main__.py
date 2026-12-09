@@ -42,7 +42,6 @@ COMMANDS = {
     "ablate-format": ("ffsplat.cli.ablate_format", "Ablation ladder or leave-one-out of a format."),
     "ablate-codebook": ("ffsplat.cli.ablate_codebook", "Lower the codebook size of one attribute at a time."),
     "analyze": ("ffsplat.cli.analyze_field_swaps", "Swap single attributes for their encoded versions."),
-    "view-comparisons": ("ffsplat.cli.view_comparisons", "Render crops of test views for LaTeX figures."),
 }
 
 

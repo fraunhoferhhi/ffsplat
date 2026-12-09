@@ -1,4 +1,11 @@
-"""Generate LaTeX view-comparison fragments for appendix figures."""
+"""Render test views and zoomed crops of several scenes for the paper's LaTeX figures: a .tex fragment and a manifest.
+
+    python scripts/kiss_gs/view_comparisons.py --dataset-path DIR --output DIR --display-longest-side PX
+        --crop-width PX --offset-x X --offset-y Y (--input PATH | --rendered-input DIR) [scene options] ...
+
+A row label that starts with a method name of the paper (HAC++, POPSpa, INRIA) is set on two lines. `--help` lists
+the scene options and gives an example.
+"""
 
 from __future__ import annotations
 
@@ -14,9 +21,12 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from ..coding.scene_decoder import decode_gaussians
-from ..datasets.dataset import Dataset
-from ..reports.evaluation import (
+from ffsplat.cli.dataset_args import add_dataset_args
+from ffsplat.cli.eval import get_directory_size
+from ffsplat.cli.input_format_infer import resolve_input_format
+from ffsplat.coding.scene_decoder import decode_gaussians
+from ffsplat.datasets.dataset import Dataset
+from ffsplat.reports.evaluation import (
     EvaluationConfig,
     EvaluationRun,
     ViewSample,
@@ -24,10 +34,7 @@ from ..reports.evaluation import (
     evaluate_rendered_images,
     load_dataset,
 )
-from ..utils.device import default_device
-from .dataset_args import add_dataset_args
-from .eval import get_directory_size
-from .input_format_infer import resolve_input_format
+from ffsplat.utils.device import default_device
 
 ZOOM_LEVELS = (1, 4, 8, 12)
 DISPLAY_JPEG_QUALITY = 85
@@ -144,7 +151,7 @@ scenes, one block per row of the figure, in order; the options after --input or 
   --size-bytes N         size shown in the row (default: the size of the file or folder)
 
 example:
-  ffsplat view-comparisons --dataset-path tandt/truck --output figures \\
+  python scripts/kiss_gs/view_comparisons.py --dataset-path tandt/truck --output figures \\
       --display-longest-side 800 --crop-width 200 --offset-x 400 --offset-y 300 \\
       --input compact/ply/point_cloud_10000.ply --label "INRIA 10k" \\
       --input ft/scene.sog-xt --label "SOG-XT"
