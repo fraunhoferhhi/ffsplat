@@ -29,7 +29,7 @@ class SogXtFormatConfig:
 
     # Lossless image codec used by the SOG-XT planes.
     image_codec: Literal["png", "webp", "avif"] = "webp"
-    # WebP: lossless mode (Pillow's lossless; used when image_codec is webp, as are the next four)
+    # WebP: lossless mode (Pillow's lossless; used with --sog-xt.image-codec webp, as are the next four)
     webp_lossless: bool = True
     # WebP: Pillow's quality, the compression effort in lossless mode
     webp_quality: int = 100
@@ -55,20 +55,19 @@ class SogXtFormatConfig:
     f_dc_quant_max: int = 255
     # SH-rest centroids quantization max value (min is always 0).
     f_rest_centroids_quant_max: int = 99
-    # SH-rest centroids min/max mode used by SOG-XT:
-    # - "rgb": compute min/max in tiled image space (3 channels)
-    # - "coeff45": compute min/max per SH-rest coefficient (45 channels)
-    # With "rgb" the fine-tuned scene is described by container_meta.yaml, not meta.json.
+    # SH-rest centroids min/max mode: "rgb" computes min/max in tiled image space (3 channels), "coeff45" per SH-rest
+    # coefficient (45 channels). With "rgb" the fine-tuned scene is described by container_meta.yaml, not meta.json.
     f_rest_centroids_range_mode: Literal["rgb", "coeff45"] = "coeff45"
     # SH-rest centroid sorting in VQ refresh (reorders the codebook + remaps labels).
     sh_centroid_sort: Literal["plas", "lexicographic", "none"] = "plas"
-    # SOG-XT SH-rest VQ clusters, used when sh_cluster_divisor is None.
+    # SOG-XT SH-rest VQ clusters, used with --sog-xt.sh-cluster-divisor None.
     num_sh_clusters: int = 65536
     # SOG-XT SH-rest VQ clusters: the Gaussian count divided by this, rounded down to a square of a multiple of 8
+    # (None: --sog-xt.num-sh-clusters)
     sh_cluster_divisor: int | None = 8
-    # Lower bound of the cluster count from sh_cluster_divisor
+    # Lower bound of the cluster count from --sog-xt.sh-cluster-divisor
     min_sh_clusters: int | None = 64
-    # Upper bound of the cluster count from sh_cluster_divisor
+    # Upper bound of the cluster count from --sog-xt.sh-cluster-divisor
     max_sh_clusters: int = 65536
     # PLAS ordering: weight of the low byte of the means (0 leaves the feature out, as for the next four)
     layout_feat_means_b0_weight: float = 0.2
@@ -88,17 +87,18 @@ class SogXtTrainConfig:
 
     # Enable SOG-XT compression-aware fine-tuning via an encode->decode roundtrip in the training forward pass.
     train_roundtrip: bool = True
-    # Write SOG-XT containers at evaluation steps: a PNG proxy (size tracking), and at max_steps the fine-tuned scene
-    # instead. Without it fine-tuning writes no SOG-XT scene.
+    # Write SOG-XT containers at evaluation steps: a PNG proxy (size tracking), and after the last step the fine-tuned
+    # scene instead. Without it fine-tuning writes no SOG-XT scene (and needs --no-summary-html).
     save_container_at_eval: bool = True
     # Do a final SOG-XT PLAS/layout refresh when writing the *final* container.
     # This does not affect fine-tuning, only the final container byte size.
     final_layout_refresh: bool = False
-    # SOG-XT aux losses (all terms): start of their linear warmup, as a fraction of max_steps
+    # SOG-XT aux losses (all terms): start of their linear warmup, as a fraction of --max-steps
     aux_warmup_start_frac: float = 0.35
-    # SOG-XT aux losses (all terms): length of their linear warmup to the full weight, as a fraction of max_steps
+    # SOG-XT aux losses (all terms): length of their linear warmup to the full weight, as a fraction of --max-steps
     aux_warmup_frac: float = 0.25
-    # Re-warmup SOG-XT aux losses after a layout refresh (step in layout_refresh_steps).
+    # Re-warmup of the SOG-XT aux losses after a layout refresh (--sog-xt-train.layout-refresh-steps), as a fraction
+    # of --max-steps; 0: none.
     aux_post_layout_refresh_warmup_frac: float = 0.0
     # Weight for masked TV loss on the SOG-XT quaternion image (plane quaternions).
     quat_tv_lambda: float = 1e-2
@@ -113,7 +113,7 @@ class SogXtTrainConfig:
     # Weight for TV loss on the untiled SH-rest codebook (plane f_rest_centroids).
     f_rest_centroids_tv_lambda: float = 0.0
     # JPEG quality used for SOG-XT quaternion JPEG+residual containers and residual regularization.
-    # When unset, quaternions are stored as the normal lossless image field. When set, the fine-tuned
+    # None: quaternions are stored as the normal lossless image field. When set, the fine-tuned
     # scene is described by container_meta.yaml, not meta.json.
     quat_jpeg_q: int | None = None
     # Weight for L1 loss on the signed quaternion JPEG residual (differentiable JPEG simulation).
@@ -134,10 +134,11 @@ class SogXtTrainConfig:
     range_refresh_steps: list[int] = field(default_factory=list)
     # Run covariance symmetry optimization (SOG-grid-covsym) whenever SOG-XT layout is refreshed.
     covsym_on_layout_refresh: bool = True
-    # Run covariance symmetry optimization at these fractions of max_steps.
-    # Only used when covsym_steps is empty; set to [] to disable.
+    # Run covariance symmetry optimization at these fractions of --max-steps. Only used without
+    # --sog-xt-train.covsym-steps; give this option without values to turn it off.
     covsym_step_fracs: list[float] = field(default_factory=lambda: [0.6, 0.8])
-    # Run covariance symmetry optimization at these steps (without requiring a layout refresh).
+    # Run covariance symmetry optimization at these steps (without requiring a layout refresh), instead of
+    # --sog-xt-train.covsym-step-fracs.
     covsym_steps: list[int] = field(default_factory=list)
     # Covariance symmetry optimization sign mode.
     covsym_sign_mode: Literal["canonical_w", "optimize"] = "optimize"
@@ -160,7 +161,7 @@ class FinetuneConfig(TrainConfig):
     batch_size: int = 8
     # Steps after which the test views are evaluated; --max-steps always is, and step 0 unless --no-summary-html
     eval_steps: list[int] = field(default_factory=list)
-    # Paper setting: 40000 with max_steps 4000 multiplies the means learning rate by 0.01 ** 10 = 1e-20, so the
+    # Paper setting: 40000 with --max-steps 4000 multiplies the means learning rate by 0.01 ** 10 = 1e-20, so the
     # positions stay where the input put them; the other learning rates are not scheduled.
     global_step_offset: int = 40_000
 

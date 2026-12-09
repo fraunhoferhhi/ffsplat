@@ -45,5 +45,7 @@ def test_compaction_schedule_must_reach_the_budget() -> None:
 
     CompactConfig(budget=256_000, max_steps=10_000).resolve_pruning_ratios(1_280_000)
     CompactConfig(total_prune_ratio=0.0, max_steps=5_000).resolve_pruning_ratios(1_280_000)  # nothing to prune
-    with pytest.raises(ValueError, match="max_steps is 5000: 1280000 Gaussians would end at 512000 instead of 256000"):
+    with pytest.raises(
+        ValueError, match="--max-steps is 5000: 1280000 Gaussians would end at 512000 instead of 256000"
+    ):
         CompactConfig(budget=256_000, max_steps=5_000).resolve_pruning_ratios(1_280_000)

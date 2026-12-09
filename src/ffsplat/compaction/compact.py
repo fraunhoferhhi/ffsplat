@@ -50,17 +50,10 @@ class CompactConfig(TrainConfig):
     erank_weight: float = 0.01
 
     def validate(self) -> None:
-        has_stage_ratios = self.prune_ratio1 is not None or self.prune_ratio2 is not None
-        has_total_ratio = self.total_prune_ratio is not None
-        has_budget = self.budget is not None
-
-        if has_stage_ratios:
-            if self.prune_ratio1 is None or self.prune_ratio2 is None:
-                raise ValueError("Specify both prune_ratio1 and prune_ratio2.")
-            if has_total_ratio or has_budget:
-                raise ValueError("Specify either both prune ratios, total_prune_ratio, or budget.")
-        elif has_total_ratio == has_budget:
-            raise ValueError("Specify either both prune ratios, total_prune_ratio, or budget.")
+        stage_ratios = (self.prune_ratio1, self.prune_ratio2)
+        given = (self.budget is not None, self.total_prune_ratio is not None, stage_ratios != (None, None))
+        if sum(given) != 1 or (given[2] and None in stage_ratios):
+            raise ValueError("Give one of --budget, --total-prune-ratio, or both --prune-ratio1 and --prune-ratio2.")
 
     def resolve_pruning_ratios(self, num_input_gaussians: int) -> None:
         self.validate()
@@ -68,15 +61,15 @@ class CompactConfig(TrainConfig):
             self._set_ratios_for_total_prune_ratio(self.total_prune_ratio)
         elif self.budget is not None:
             if self.budget > num_input_gaussians:
-                raise ValueError(f"budget {self.budget} exceeds the input ({num_input_gaussians})")
+                raise ValueError(f"--budget {self.budget} exceeds the {num_input_gaussians} Gaussians of --input")
             self._set_ratios_for_total_prune_ratio(1.0 - self.budget / num_input_gaussians)
         prune_ratio1, prune_ratio2 = self.pruning_ratios()
         if prune_ratio2 > 0 and self.spa_stop_step >= self.max_steps:
             after_first = num_input_gaussians - round(prune_ratio1 * num_input_gaussians)
             raise ValueError(
-                f"the second pruning stage runs at spa_stop_step {self.spa_stop_step}, but max_steps "
+                f"the second pruning stage runs at --spa-stop-step {self.spa_stop_step}, but --max-steps "
                 f"is {self.max_steps}: {num_input_gaussians} Gaussians would end at {after_first} instead of "
-                f"{after_first - round(prune_ratio2 * after_first)}; raise max_steps or lower spa_stop_step"
+                f"{after_first - round(prune_ratio2 * after_first)}; raise --max-steps or lower --spa-stop-step"
             )
 
     def pruning_ratios(self) -> tuple[float, float]:
@@ -95,6 +88,7 @@ class CompactTrainer(Trainer):
     gaussian_spa: GaussianSpa  # created at spa_start_step
 
     def __init__(self, cfg: CompactConfig) -> None:
+        cfg.validate()  # before the dataset and the scene load
         if Path(cfg.input).resolve() == result_ply(cfg.output).resolve():
             raise ValueError(f"--input {cfg.input} is the file this run writes; compact into another --output")
         super().__init__(cfg)

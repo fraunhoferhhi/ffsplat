@@ -56,13 +56,14 @@ class TrainConfig:
     input_format: str | None = None
     # Dataset directory (COLMAP or Blender)
     dataset_path: str = tyro.MISSING
-    # Directory to save results
+    # Output directory: the result, the settings (cfg.yml), the metrics (stats/) and TensorBoard logs (tb/)
     output: str = tyro.MISSING
-    # Downsample factor for training (COLMAP only). 1 uses images/ at full resolution.
-    # -1: longest side 1600 px (<f> = 1600px below). A factor other than 1 reads images_<f>_png or a JPEG-free
-    # images_<f> from the dataset, else writes resized PNGs to $FFSPLAT_IMAGE_CACHE_DIR or $TMPDIR/ffsplat_image_cache/.
+    # Size of the training photos (COLMAP only): 1 is images/ at full size, N > 1 divides width and height by N, -1
+    # scales down to a longest side of 1600 px. For N, ffsplat reads the folder images_N_png/, or images_N/ if it holds
+    # no JPEG files (for -1: images_1600px_png/, images_1600px/); else it resizes images/ once and keeps the PNGs in
+    # $FFSPLAT_IMAGE_CACHE_DIR or $TMPDIR/ffsplat_image_cache/.
     train_data_factor: int = 1
-    # Downsample factor for evaluation (COLMAP only). Defaults to auto-1600px.
+    # Size of the test photos, as for --train-data-factor (COLMAP only). -1: longest side at most 1600 px.
     eval_data_factor: int = -1
     # Every N images there is a test image. COLMAP only: Blender datasets have their own test split.
     test_every: int = 8
@@ -93,11 +94,11 @@ class TrainConfig:
     sh0_lr: float = 2.5e-3
     # LR for higher-order SH (detail)
     shN_lr: float = 2.5e-3 / 20
-    # The means learning rate decays by 0.01 over max_steps; it starts as if this many steps had already been taken
-    # (multiplied by 0.01 ** (global_step_offset / max_steps)).
+    # The means learning rate decays to 0.01 of its start value over --max-steps; this offset starts the decay as if
+    # that many steps had been taken already (the rate is multiplied by 0.01 ** (offset / --max-steps)).
     global_step_offset: int = 0
 
-    # Dump information to tensorboard every this steps
+    # Write the training losses to TensorBoard (<output>/tb) every this many steps; 0: never
     tb_every: int = 100
     # Progress bars; --no-progress also hides the dataset reader's messages
     progress: bool = True
