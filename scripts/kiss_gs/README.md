@@ -151,9 +151,9 @@ and `--level '*'` adds the lowest level.
 The plain [install](../../README.md#install) is enough for this.
 
 ```bash
-python scripts/kiss_gs/eval_published.py --data-root DATA --out OUT --scene Garden --level 256k   # one scene, ~1 min
-python scripts/kiss_gs/eval_published.py --data-root DATA --out OUT --dataset DeepBlending       # one dataset, 7 levels
-python scripts/kiss_gs/eval_published.py --data-root DATA --out OUT --level '*'                  # all 168 scenes
+python scripts/kiss_gs/eval_published.py --data-root DATA --output OUT --scene Garden --level 256k   # one scene, ~1 min
+python scripts/kiss_gs/eval_published.py --data-root DATA --output OUT --dataset DeepBlending       # one dataset, 7 levels
+python scripts/kiss_gs/eval_published.py --data-root DATA --output OUT --level '*'                  # all 168 scenes
 ```
 
 The script downloads each zip, checks it against the sha256 in `scenes.json`, unpacks it and runs `ffsplat eval` on
@@ -198,7 +198,7 @@ git clone https://github.com/fraunhoferhhi/gsplat gsplat && git -C gsplat checko
 **Run.** Start with one scene and level, which takes about 10 minutes:
 
 ```bash
-R="python scripts/kiss_gs/reproduce.py --data-root DATA --out OUT --gsplat-examples gsplat/examples"
+R="python scripts/kiss_gs/reproduce.py --data-root DATA --output OUT --gsplat-examples gsplat/examples"
 $R --scene Garden --level 256k    # one scene and level: MCMC with 1280k, compact, convert, finetune, eval
 $R --dataset TanksAndTemples      # one dataset, the seven paper points
 $R                                # everything: 21 scenes x 7 levels, 95 MCMC runs
@@ -207,7 +207,7 @@ $R --scene Garden --ft-steps 8000 # fine-tune twice as long as the paper: adds f
 $R --scene Garden --mcmc-ply 'MCMC/{dataset}/{scene}/{cap}/point_cloud.ply'    # your own MCMC plys
 ```
 
-`--dataset`, `--scene` and `--level` are case-insensitive glob patterns and take several values; `--stages` runs a
+`--dataset`, `--scene` and `--level` are case-insensitive glob patterns and take several values; `--stage` runs a
 subset of the five stages. Your own MCMC plys must be INRIA-layout plys in the COLMAP world frame (not normalized),
 trained at the train factor below, one per MCMC size (`{cap}`, like `1280k`).
 
@@ -252,13 +252,13 @@ Wall clock on one RTX 4090, in seconds:
 | eval (3 results)        |          16 |           17 |         13 |        29 |
 
 A 24 GB card is enough: the largest fine-tuning job, Room `max`, peaked at 14.9 GiB. A full run writes about 53 GB
-under `--out` and about 9 GB of images outside it, into the Mip-NeRF 360 scene folders and
+under `--output` and about 9 GB of images outside it, into the Mip-NeRF 360 scene folders and
 `$TMPDIR/ffsplat_image_cache/` (`FFSPLAT_IMAGE_CACHE_DIR` moves that cache).
 
-To resume, run the same command again: finished stages are skipped. Run one process per `--out`, because a run deletes
+To resume, run the same command again: finished stages are skipped. Run one process per `--output`, because a run deletes
 unfinished stage folders, also those another process is working in.
 
-**Changed the code?** Use a new `--out`: finished stages are skipped even if the code behind them changed.
+**Changed the code?** Use a new `--output`: finished stages are skipped even if the code behind them changed.
 `--mcmc-ply 'OLD_OUT/{dataset}/{scene}/mcmc-{cap}/point_cloud.ply'` reuses the reconstructions of the earlier run.
 
 ## The ablation table
@@ -268,7 +268,7 @@ fine-tuning. The rows are the manifest `src/ffsplat/conf/ablation/SOG-XT-loo.yam
 `src/ffsplat/conf/ablation/templates/`. Without `--manifest` you get another table, which is not in the paper.
 
 ```bash
-$R --scene Bicycle --level 256k --stages reconstruct compact    # the input, if you have not run it yet
+$R --scene Bicycle --level 256k --stage reconstruct compact    # the input, if you have not run it yet
 ffsplat ablate-format --input OUT/MipNeRF360/Bicycle/256k/compact/point_cloud.ply --dataset-path DATA/360_v2/bicycle \
     --output OUT/ablation --manifest src/ffsplat/conf/ablation/SOG-XT-loo.yaml
 python scripts/loo_csv_to_tex.py --ablation-output OUT/ablation    # OUT/ablation/run_<time>/ablation.csv -> .tex

@@ -118,7 +118,7 @@ the training photos, removes the least useful ones, and keeps training so the re
 
 ```bash
 ffsplat compact --input work/mcmc/ply/point_cloud_29999.ply --dataset-path tandt_db/tandt/truck \
-    --train-data-factor 1 --output work/compact --budget 64000
+    --output work/compact --budget 64000
 ```
 
 It trains for 10,000 more steps and removes Gaussians twice, which you can follow in what it prints:
@@ -137,7 +137,7 @@ goes on, it pushes the opacities of the least useful Gaussians to zero, so that 
 costs little. The `Raw PSNR` lines are measured on the test views: 25.45 dB before, 24.97 dB after. A fifth of the
 Gaussians is left, and the scene lost 0.48 dB.
 
-**You now have** `work/compact/ply/point_cloud_10000.ply`: 64,000 Gaussians, 15.1 MB. It is an ordinary 3DGS `.ply`,
+**You now have** `work/compact/point_cloud.ply`: 64,000 Gaussians, 15.1 MB. It is an ordinary 3DGS `.ply`,
 and `ffsplat view` shows it like the one before. The step takes 56 s.
 
 ## 3. Encode as SOG-XT
@@ -145,12 +145,12 @@ and `ffsplat view` shows it like the one before. The step takes 56 s.
 The file is still 236 bytes per Gaussian. SOG-XT brings that down:
 
 ```bash
-ffsplat convert --input work/compact/ply/point_cloud_10000.ply --output-format SOG-XT \
+ffsplat convert --input work/compact/point_cloud.ply --output-format SOG-XT \
     --output work/converted.sog-xt
 ```
 
 ```text
-Successfully converted work/compact/ply/point_cloud_10000.ply to work/converted.sog-xt (1.05 MB)
+Successfully converted work/compact/point_cloud.ply to work/converted.sog-xt (1.05 MB)
 ```
 
 15.1 MB became 1.05 MB, in 12 s (the first conversion on a machine can take a minute). A `.sog-xt` file is a ZIP
@@ -206,8 +206,8 @@ through the SOG-XT encoding and decoding before it renders them and compares the
 learn to look right after the rounding.
 
 ```bash
-ffsplat finetune --input work/compact/ply/point_cloud_10000.ply --dataset-path tandt_db/tandt/truck \
-    --train-data-factor 1 --output work/ft
+ffsplat finetune --input work/compact/point_cloud.ply --dataset-path tandt_db/tandt/truck \
+    --output work/ft
 ```
 
 It starts from the compacted `.ply` of step 2, not from the file of step 3, and does the encoding itself. It measures
@@ -236,7 +236,7 @@ Each step printed its own numbers. To measure all four files in the same way and
 
 ```bash
 ffsplat eval --dataset-path tandt_db/tandt/truck --input work/mcmc/ply/point_cloud_29999.ply \
-    --input work/compact/ply/point_cloud_10000.ply --input work/converted.sog-xt --input work/ft/scene.sog-xt \
+    --input work/compact/point_cloud.ply --input work/converted.sog-xt --input work/ft/scene.sog-xt \
     --report-html work/reports
 ```
 
@@ -244,7 +244,7 @@ ffsplat eval --dataset-path tandt_db/tandt/truck --input work/mcmc/ply/point_clo
  No.  Status    Format             Size (MB)      Ratio     ↑ PSNR      ΔPSNR     ↑ SSIM      ΔSSIM    ↓ LPIPS     ΔLPIPS
 ----  --------  -----------------  ---------  ---------  ---------  ---------  ---------  ---------  ---------  ---------
 BASE  BASE      point_cloud_29999     75.521     1.00:1    25.4516          -     0.8739          -     0.1685          -
- 1/3  ✓ ok      point_cloud_10000     15.105     5.00:1    24.9744    -0.4772     0.8415    -0.0324     0.2397     0.0712
+ 1/3  ✓ ok      point_cloud           15.105     5.00:1    24.9744    -0.4772     0.8415    -0.0324     0.2397     0.0712
  2/3  ✓ ok      converted              1.047    72.11:1    24.4867    -0.9649     0.8290    -0.0449     0.2500     0.0815
  3/3  ✓ ok      scene                  1.021    73.98:1    24.8638    -0.5878     0.8357    -0.0382     0.2463     0.0777
 ```
@@ -301,7 +301,8 @@ and the cameras in `sparse/`.
 
 **Large photos need a downscale factor.** Training works on images of roughly 1000 to 1600 px on the long side. For
 larger ones, pass a factor to every training step (`--data-factor` in step 1, `--train-data-factor` in steps 2 and
-4); the paper uses 4 for photos of about 5000 x 3300 px. For a factor of 4, put quarter-size copies of the photos
+4); the paper uses 4 for photos of about 5000 x 3300 px. Steps 2 and 4 stop and ask for the factor if your photos
+are larger than 1600 px and you gave none. Step 1 does not: without a factor it trains at full size. For a factor of 4, put quarter-size copies of the photos
 into `images_4/` in your scene folder before step 1. If they are JPEGs, step 1 writes PNGs to `images_4_png/`, so the
 folder has to be writable. Evaluation ignores the factor: it uses a long side of 1600 px, or less if your photos are
 smaller.
