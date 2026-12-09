@@ -1,7 +1,7 @@
 [project]
 name = "ffsplat"
 version = "1.0"
-description = "A harness for experimenting with 3D Gaussian Splatting compression."
+description = "A toolkit for research on 3D Gaussian Splatting compression."
 authors = [
     { name = "Wieland Morgenstern", email = "wieland.morgenstern@hhi.fraunhofer.de" },
     { name = "Friedrich Elias Branschke" },
