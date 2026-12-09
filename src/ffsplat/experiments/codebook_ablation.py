@@ -109,6 +109,7 @@ class AblationConfig:
     measure_dreamsim: bool = False
     ssim_mode: str = "torchmetrics"
     quiet: bool = False
+    eval_data_factor: int = -1
     test_every: int = 8
     early_stop_drop: float = 2.0
     split: str = "val"
@@ -791,7 +792,9 @@ def run_codebook_ablation(config: AblationConfig) -> None:
 
     oom_recoveries = 0
 
-    dataset = load_dataset(config.dataset_path, quiet=config.quiet, test_every=config.test_every)
+    dataset = load_dataset(
+        config.dataset_path, quiet=config.quiet, factor=config.eval_data_factor, test_every=config.test_every
+    )
     evaluation_options = EvaluationConfig(
         device=config.eval_device,
         compute_lpips=config.measure_lpips,

@@ -25,6 +25,7 @@ from ..reports.evaluation import (
     load_dataset,
 )
 from ..utils.device import default_device
+from .dataset_args import add_dataset_args
 from .eval import get_directory_size
 from .input_format_infer import resolve_input_format
 
@@ -135,25 +136,7 @@ def _parse_eval_img_indices(raw: str | None) -> list[int] | None:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Generate grouped LaTeX view-comparison fragments.")
-    parser.add_argument("--dataset-path", type=Path, required=True, help="Dataset directory (COLMAP or Blender).")
-    parser.add_argument(
-        "--eval-data-factor",
-        type=int,
-        default=-1,
-        help=(
-            "COLMAP downsample factor. -1 enables auto-resize to max side=1600px; "
-            "values >1 use images_<factor> (created from images/ if missing)."
-        ),
-    )
-    parser.add_argument(
-        "--test-every",
-        type=int,
-        default=8,
-        help=(
-            "Every N images there is a test image, as in compact/finetune (default: 8). "
-            "COLMAP only: Blender datasets have their own test split."
-        ),
-    )
+    add_dataset_args(parser)
     parser.add_argument(
         "--eval-img-indices",
         type=str,

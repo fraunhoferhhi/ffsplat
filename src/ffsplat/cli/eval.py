@@ -39,6 +39,7 @@ from ..reports.evaluation import (
 from ..reports.html import write_html_report
 from ..storage import SceneContainer, ingest_container
 from ..utils.device import default_device
+from .dataset_args import add_dataset_args
 from .input_format_infer import resolve_input_format
 
 JSON_INDENT = 2
@@ -526,25 +527,7 @@ def _write_3dgszip_survey_csv(
 
 def main() -> None:
     parser = ArgumentParser(description="Evaluate one or more Gaussian scenes against a dataset.")
-    parser.add_argument("--dataset-path", type=Path, required=True, help="Dataset directory (COLMAP or Blender).")
-    parser.add_argument(
-        "--eval-data-factor",
-        type=int,
-        default=-1,
-        help=(
-            "COLMAP downsample factor. -1 enables auto-resize to max side=1600px; "
-            "values >1 use images_<factor> (created from images/ if missing)."
-        ),
-    )
-    parser.add_argument(
-        "--test-every",
-        type=int,
-        default=8,
-        help=(
-            "Every N images there is a test image, as in compact/finetune (default: 8). "
-            "COLMAP only: Blender datasets have their own test split."
-        ),
-    )
+    add_dataset_args(parser)
     parser.add_argument("--input", type=Path, action="append", required=True, help="Input file or directory path.")
     parser.add_argument(
         "--input-format",

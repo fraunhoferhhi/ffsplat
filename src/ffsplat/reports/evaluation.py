@@ -126,11 +126,12 @@ def load_dataset(
     dataset_path: Path,
     *,
     quiet: bool = False,
-    factor: int | None = None,
+    factor: int = -1,
     test_every: int = 8,
     disable_progress: bool | None = None,
 ) -> Dataset:
-    """Load a dataset from path, automatically detecting COLMAP vs Blender. Blender has its own test split."""
+    """Load a dataset from path, automatically detecting COLMAP vs Blender. Blender has its own test split and one
+    image size: ``factor`` must be 1 or -1 there."""
     if disable_progress is None:
         disable_progress = quiet or os.getenv("FFSPLAT_NO_PROGRESS") == "1" or not sys.stderr.isatty()
     colmap_dir = dataset_path / "sparse" / "0"
@@ -138,15 +139,15 @@ def load_dataset(
         colmap_dir = dataset_path / "sparse"
     parser: Any
     if colmap_dir.exists():
-        if factor is not None:
-            parser = ColmapParser(
-                str(dataset_path), factor=factor, test_every=test_every, disable_progress=disable_progress, quiet=quiet
-            )
-        else:
-            parser = ColmapParser(
-                str(dataset_path), test_every=test_every, disable_progress=disable_progress, quiet=quiet
-            )
+        parser = ColmapParser(
+            str(dataset_path), factor=factor, test_every=test_every, disable_progress=disable_progress, quiet=quiet
+        )
     elif (dataset_path / "transforms_train.json").exists():
+        if factor not in (1, -1):
+            raise ValueError(
+                f"--eval-data-factor {factor}: {dataset_path} is a Blender dataset, its images have one size; "
+                "use 1 or -1 (the default)."
+            )
         parser = BlenderParser(str(dataset_path), disable_progress=disable_progress, quiet=quiet)
     else:
         raise ValueError(f"Unsupported dataset format at {dataset_path}")

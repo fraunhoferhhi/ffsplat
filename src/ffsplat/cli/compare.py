@@ -63,6 +63,7 @@ from ..reports.html import write_compare_summary_html, write_html_report
 from ..reports.timings import build_timing_groups, build_timing_rows, write_compare_timing_csv
 from ..utils.device import default_device
 from ..utils.units import bytes_to_megabytes
+from .dataset_args import add_dataset_args
 from .input_format_infer import resolve_input_format
 
 JSON_INDENT = 2
@@ -899,27 +900,7 @@ def _build_parser() -> ArgumentParser:
         type=str,
         help="Compute Δ-metrics relative to this output format (must be one of the output formats).",
     )
-    parser.add_argument(
-        "--dataset-path", type=Path, required=True, help="Dataset directory used for evaluation metrics"
-    )
-    parser.add_argument(
-        "--eval-data-factor",
-        type=int,
-        default=-1,
-        help=(
-            "COLMAP downsample factor. -1 enables auto-resize to max side=1600px; "
-            "values >1 use images_<factor> (created from images/ if missing)."
-        ),
-    )
-    parser.add_argument(
-        "--test-every",
-        type=int,
-        default=8,
-        help=(
-            "Every N images there is a test image, as in compact/finetune (default: 8). "
-            "COLMAP only: Blender datasets have their own test split."
-        ),
-    )
+    add_dataset_args(parser)
     parser.add_argument("--report-html", type=Path, help="Directory for HTML report outputs")
     parser.add_argument("--no-lpips", action="store_true", help="Skip LPIPS metric during evaluation")
     parser.add_argument("--no-dreamsim", action="store_true", help="Skip DreamSim metric during evaluation")

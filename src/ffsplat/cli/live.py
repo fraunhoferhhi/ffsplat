@@ -47,6 +47,7 @@ from ..reports.html import _format_field_summary
 from ..storage import SceneContainer, ingest_container, write_container_to_path
 from ..utils import shared_temp_store
 from ..utils.units import bytes_to_megabytes
+from .dataset_args import DATASET_KINDS, add_dataset_args
 from .input_format_infer import resolve_input_format
 
 _REPORT_LEVEL_LABELS = {
@@ -552,6 +553,7 @@ class InteractiveConversionTool:
         input_path: Path,
         input_format: str,
         dataset_path: Path,
+        eval_data_factor: int,
         test_every: int,
         results_path: Path,
         port: int = 8080,
@@ -560,6 +562,8 @@ class InteractiveConversionTool:
         self.input_path = input_path
         self.input_format = input_format
         self.dataset_path = dataset_path
+        self.eval_data_factor = eval_data_factor
+        self.test_every = test_every
         self.dataset: Dataset | None = None
         self.verbose = verbose
         self.scenes: list[SceneData] = []
@@ -624,7 +628,7 @@ class InteractiveConversionTool:
 
         # third tab: evaluation
         if dataset_path is not None:
-            self.dataset = load_dataset(dataset_path, test_every=test_every)
+            self.dataset = load_dataset(dataset_path, factor=eval_data_factor, test_every=test_every)
         self.viewer.add_eval(self.full_evaluation)
 
         # input gaussians are added to the scenes
@@ -1725,6 +1729,8 @@ class Runner:
             precomputed_payload = self._build_precomputed_payload(scene_id)
             cfg = SimpleNamespace(
                 dataset_path=self.conv_tool.dataset_path,
+                eval_data_factor=self.conv_tool.eval_data_factor,
+                test_every=self.conv_tool.test_every,
                 report_assets_dir=None,
                 output=materialized_path or output_path,
                 input=self.conv_tool.input_path,
@@ -1937,15 +1943,8 @@ def main() -> None:
         help="Input format",
     )
 
-    parser.add_argument("--dataset-path", type=Path, required=False, help="Path to dataset for evaluation")
-    parser.add_argument(
-        "--test-every",
-        type=int,
-        default=8,
-        help=(
-            "Every N images there is a test image, as in compact/finetune (default: 8). "
-            "COLMAP only: Blender datasets have their own test split."
-        ),
+    add_dataset_args(
+        parser, required=False, dataset_path_help=f"Optional dataset for the evaluation tab: {DATASET_KINDS}"
     )
     parser.add_argument("--results-path", type=Path, required=False, help="Path to save images from evaluation")
     parser.add_argument("--port", type=int, default=8080, help="Port for the viewer server (default: 8080)")
@@ -1963,6 +1962,7 @@ def main() -> None:
         input_path=cfg.input,
         input_format=cfg.input_format,
         dataset_path=cfg.dataset_path,
+        eval_data_factor=cfg.eval_data_factor,
         test_every=cfg.test_every,
         results_path=cfg.results_path,
         port=cfg.port,

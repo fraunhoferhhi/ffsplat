@@ -46,6 +46,7 @@ from ..coding.scene_encoder import EncodingParams
 from ..reports.evaluation import load_dataset
 from ..reports.html import write_compare_summary_html, write_html_report
 from ..utils.device import default_device
+from .dataset_args import add_dataset_args
 from .format_discovery import OUTPUT_FORMAT_HELP, check_output_format
 from .input_format_infer import resolve_input_format
 
@@ -771,27 +772,7 @@ def _build_parser() -> ArgumentParser:
         required=True,
         help=f"Base output format to sweep: {OUTPUT_FORMAT_HELP}",
     )
-    parser.add_argument(
-        "--dataset-path", type=Path, required=True, help="Dataset directory used for evaluation metrics"
-    )
-    parser.add_argument(
-        "--eval-data-factor",
-        type=int,
-        default=-1,
-        help=(
-            "COLMAP downsample factor. -1 enables auto-resize to max side=1600px; "
-            "values >1 use images_<factor> (created from images/ if missing)."
-        ),
-    )
-    parser.add_argument(
-        "--test-every",
-        type=int,
-        default=8,
-        help=(
-            "Every N images there is a test image, as in compact/finetune (default: 8). "
-            "COLMAP only: Blender datasets have their own test split."
-        ),
-    )
+    add_dataset_args(parser)
     parser.add_argument("--report-html", type=Path, help="Directory for HTML report outputs")
     parser.add_argument("--no-lpips", action="store_true", help="Skip LPIPS metric during evaluation")
     parser.add_argument("--no-dreamsim", action="store_true", help="Skip DreamSim metric during evaluation")

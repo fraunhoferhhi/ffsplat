@@ -29,6 +29,7 @@ from ..reports.attribute_stats import compute_attribute_stats, compute_raw_field
 from ..storage import SceneContainer, ingest_container, tensor_to_bytes
 from ..utils.device import default_device
 from ..utils.units import bytes_to_megabytes
+from .dataset_args import DATASET_KINDS, add_dataset_args
 from .format_discovery import OUTPUT_FORMAT_HELP, check_output_format
 from .input_format_infer import resolve_input_format
 
@@ -116,27 +117,13 @@ def _build_parser() -> ArgumentParser:
         action="store_true",
         help="Suppress CLI report output while still writing JSON/HTML assets.",
     )
-    parser.add_argument(
-        "--dataset-path",
-        type=Path,
-        help="Optional COLMAP/Blender dataset for evaluation (enables reporting assets).",
-    )
-    parser.add_argument(
-        "--eval-data-factor",
-        type=int,
-        default=-1,
-        help=(
-            "COLMAP downsample factor used when --dataset-path is set. "
-            "-1 enables auto-resize to max side=1600px; values >1 use images_<factor> (created from images/ if missing)."
-        ),
-    )
-    parser.add_argument(
-        "--test-every",
-        type=int,
-        default=8,
-        help=(
-            "Every N images there is a test image, as in compact/finetune (default: 8). "
-            "COLMAP only: Blender datasets have their own test split."
+    add_dataset_args(
+        parser,
+        required=False,
+        dataset_path_help=(
+            "Optional dataset: renders its test views and measures input and output, and writes the per-view metrics "
+            "(with --report-level full also the renders) to <output name>_report/ next to --output, or to "
+            f"--report-assets-dir; {DATASET_KINDS}"
         ),
     )
     parser.add_argument(
@@ -152,7 +139,7 @@ def _build_parser() -> ArgumentParser:
     parser.add_argument(
         "--report-assets-dir",
         type=Path,
-        help="Directory for report assets (renders, metrics). Defaults next to the output artifact.",
+        help="Directory for the per-view metrics and renders of --dataset-path (default: <output name>_report/ next to --output).",
     )
     return parser
 

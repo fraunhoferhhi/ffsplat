@@ -38,8 +38,9 @@ def test_command_help(command: str, monkeypatch: pytest.MonkeyPatch, capsys: pyt
 def test_commands_on_test_views_take_the_split(
     command: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Every command that renders the test views of a dataset uses the hold-out split it is given."""
+    """Every command that renders the test views of a dataset uses the hold-out split and image size it is given."""
     monkeypatch.setattr(sys, "argv", ["ffsplat", command, "--help"])
     with pytest.raises(SystemExit):
         root_cli.main()
-    assert "--test-every" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "--test-every" in out and "--eval-data-factor" in out

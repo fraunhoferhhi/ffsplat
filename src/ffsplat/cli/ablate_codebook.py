@@ -15,22 +15,14 @@ from ..experiments.codebook_ablation import (
     get_profile_descriptor,
     run_codebook_ablation,
 )
+from .dataset_args import add_dataset_args
 
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run codebook quantization ablations using ffsplat")
-    parser.add_argument("--dataset-path", type=Path, required=True, help="Path to evaluation dataset")
     parser.add_argument("--input", type=Path, required=True, help="Input scene: a 3DGS-INRIA .ply file")
     parser.add_argument("--output", type=Path, required=True, help="Output directory for sweep artifacts")
-    parser.add_argument(
-        "--test-every",
-        type=int,
-        default=8,
-        help=(
-            "Every N images there is a test image, as in compact/finetune (default: 8). "
-            "COLMAP only: Blender datasets have their own test split."
-        ),
-    )
+    add_dataset_args(parser)
     parser.add_argument(
         "--attributes",
         nargs="+",
@@ -110,6 +102,7 @@ def main(argv: list[str] | None = None) -> None:
     cfg = AblationConfig(
         dataset_path=args.dataset_path,
         model_path=args.input,
+        eval_data_factor=args.eval_data_factor,
         test_every=args.test_every,
         output_dir=args.output,
         attributes=attributes,

@@ -31,3 +31,9 @@ def test_eval_passes_test_every_to_the_colmap_parser(
     with pytest.raises(_ParserCalled) as called:
         eval_cli.main()
     assert called.value.args[0]["test_every"] == test_every
+
+
+def test_a_blender_dataset_stops_on_another_image_factor(tmp_path: Path) -> None:
+    (tmp_path / "transforms_train.json").write_text("{}", encoding="utf-8")  # what load_dataset takes for Blender
+    with pytest.raises(ValueError, match="Blender dataset"):
+        evaluation.load_dataset(tmp_path, factor=2)

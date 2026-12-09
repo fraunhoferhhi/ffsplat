@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ..experiments.format_ablation import AblationConfig, run_format_ablation
 from ..utils.device import default_device
+from .dataset_args import add_dataset_args
 from .input_format_infer import resolve_input_format
 
 
@@ -15,10 +16,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run an ablation ladder for a format configuration.")
     parser.add_argument("--input", type=Path, required=True, help="Input scene file (e.g. 3DGS-INRIA .ply).")
     parser.add_argument("--input-format", type=str, default=None, help="Input format (default: inferred from --input).")
-    parser.add_argument(
-        "--dataset-path", type=Path, required=True, help="Dataset directory used for evaluation metrics."
-    )
     parser.add_argument("--output", type=Path, required=True, help="Root output directory for ablation artifacts.")
+    add_dataset_args(parser)
     parser.add_argument(
         "--manifest",
         type=Path,
@@ -26,21 +25,6 @@ def _build_parser() -> argparse.ArgumentParser:
         help=(
             "Ablation manifest YAML. Defaults to the bundled SOG-XT ladder, which builds the format up step by step; "
             "the paper's leave-one-out table is src/ffsplat/conf/ablation/SOG-XT-loo.yaml."
-        ),
-    )
-    parser.add_argument(
-        "--eval-data-factor",
-        type=int,
-        default=-1,
-        help="COLMAP downsample factor. -1 enables auto-resize to max side=1600px (default: -1).",
-    )
-    parser.add_argument(
-        "--test-every",
-        type=int,
-        default=8,
-        help=(
-            "Every N images there is a test image, as in compact/finetune (default: 8). "
-            "COLMAP only: Blender datasets have their own test split."
         ),
     )
     parser.add_argument(

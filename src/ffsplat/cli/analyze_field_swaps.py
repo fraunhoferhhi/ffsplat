@@ -26,6 +26,7 @@ from ..reports.evaluation import (
 )
 from ..storage import SceneContainer
 from ..utils.device import default_device
+from .dataset_args import add_dataset_args
 from .format_discovery import OUTPUT_FORMAT_HELP, check_output_format
 from .input_format_infer import resolve_input_format
 
@@ -47,6 +48,7 @@ class AnalyzerConfig:
     output_format: str = "SOG-web-png"
     fields: tuple[str, ...] = FIELD_CHOICES
     eval_split: str = "eval"
+    eval_data_factor: int = -1
     test_every: int = 8
     eval_stride: int = 1
     eval_max_images: int = -1
@@ -78,7 +80,6 @@ def _build_parser() -> ArgumentParser:
     parser = ArgumentParser(
         description="Compare per-field quality impact by encoding a Gaussian scene, swapping fields, and re-evaluating.",
     )
-    parser.add_argument("--dataset-path", type=Path, required=True, help="Path to dataset root (COLMAP/Blender).")
     parser.add_argument("--input", type=Path, required=True, help="Input scene file or directory")
     parser.add_argument(
         "--input-format",
@@ -110,15 +111,7 @@ def _build_parser() -> ArgumentParser:
         default="eval",
         help="Dataset split used for evaluation (default: eval/test).",
     )
-    parser.add_argument(
-        "--test-every",
-        type=int,
-        default=8,
-        help=(
-            "Every N images there is a test image, as in compact/finetune (default: 8). "
-            "COLMAP only: Blender datasets have their own test split."
-        ),
-    )
+    add_dataset_args(parser)
     parser.add_argument(
         "--eval-stride",
         type=int,
@@ -409,7 +402,7 @@ def run_field_swap_analysis(cfg: AnalyzerConfig) -> list[VariantResult]:
     cfg.output_dir.mkdir(parents=True, exist_ok=True)
     fields = tuple(dict.fromkeys(cfg.fields))  # preserve order, remove duplicates
 
-    dataset = load_dataset(cfg.dataset_path, quiet=cfg.quiet, test_every=cfg.test_every)
+    dataset = load_dataset(cfg.dataset_path, quiet=cfg.quiet, factor=cfg.eval_data_factor, test_every=cfg.test_every)
     _configure_dataset_indices(dataset, split=cfg.eval_split, stride=cfg.eval_stride, max_images=cfg.eval_max_images)
     scene_id = _determine_scene_id(cfg.dataset_path)
 
@@ -607,6 +600,7 @@ def main() -> None:
         output_format=str(args.output_format),
         fields=tuple(args.fields),
         eval_split=str(args.eval_split),
+        eval_data_factor=args.eval_data_factor,
         test_every=args.test_every,
         eval_stride=max(1, int(args.eval_stride)),
         eval_max_images=int(args.max_images),
