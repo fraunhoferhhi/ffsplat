@@ -33,7 +33,7 @@ def write_finetune_summary_html(
 
     step0_stats = next((payload for step, payload in step_stats if step == 0), None)
     if step0_stats is None:
-        raise ValueError("report_html requires an eval at step 0, but no stats file was found for step 0.")
+        raise ValueError("--summary-html needs the evaluation at step 0, but no stats file was found for step 0.")
 
     final_step, final_stats = max(step_stats, key=lambda item: item[0])
     container_path = str(final_stats["sog_xt_path"])
@@ -43,9 +43,9 @@ def write_finetune_summary_html(
     step0_sogxt_run_path = stats_dir / f"val_sog_xt_run_step{0:06d}.json"
     final_sogxt_run_path = stats_dir / f"val_sog_xt_run_step{final_step:06d}.json"
     if not step0_sogxt_run_path.exists():
-        raise ValueError("report_html requires SOG-XT per-view outputs at step 0.")
+        raise ValueError("--summary-html needs the SOG-XT per-view outputs at step 0.")
     if not final_sogxt_run_path.exists():
-        raise ValueError("report_html requires SOG-XT per-view outputs at the final eval step.")
+        raise ValueError("--summary-html needs the SOG-XT per-view outputs at the final evaluation step.")
 
     with open(step0_sogxt_run_path) as f:
         step0_run = json.load(f)

@@ -432,7 +432,7 @@ def _configure_attribute_codebook_hq(
         )
 
     if attribute == "means_byte_split":
-        raise ValueError("means_byte_split is not supported for base format 'SOG-codebook-hq'")
+        raise ValueError("--attributes means_byte_split is not supported for --output-format SOG-codebook-hq")
 
     return _configure_attribute_codebook(
         config,
@@ -494,7 +494,7 @@ def get_profile_descriptor(base_format: str) -> ProfileDescriptor:
     try:
         return PROFILE_DESCRIPTORS[base_format]
     except KeyError as exc:  # pragma: no cover - defensive guardrail
-        raise ValueError(f"Unknown base format '{base_format}'") from exc
+        raise ValueError(f"No codebook profile for the format '{base_format}'") from exc
 
 
 ATTRIBUTE_CHOICES = tuple(
@@ -779,11 +779,11 @@ def run_codebook_ablation(config: AblationConfig) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     profile = get_profile_descriptor(config.base_format)
-    LOGGER.info("[ffsplat] Using base format %s", profile.format_name)
+    LOGGER.info("[ffsplat] Varying the codebooks of %s", profile.format_name)
     profile_attributes = set(profile.attribute_choices)
     invalid_attributes = [attribute for attribute in config.attributes if attribute not in profile_attributes]
     if invalid_attributes:
-        raise ValueError(f"Attributes {invalid_attributes} are not supported by base format '{config.base_format}'")
+        raise ValueError(f"Attributes {invalid_attributes} are not supported by the format '{config.base_format}'")
 
     oom_recoveries = 0
 

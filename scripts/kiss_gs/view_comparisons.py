@@ -153,7 +153,7 @@ scenes, one block per row of the figure, in order; the options after --input or 
 example:
   python scripts/kiss_gs/view_comparisons.py --dataset-path tandt/truck --output figures \\
       --display-longest-side 800 --crop-width 200 --offset-x 400 --offset-y 300 \\
-      --input compact/ply/point_cloud_10000.ply --label "INRIA 10k" \\
+      --input compact/point_cloud.ply --label "INRIA 10k" \\
       --input ft/scene.sog-xt --label "SOG-XT"
 """
 
