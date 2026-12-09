@@ -307,10 +307,8 @@ folder has to be writable. Evaluation ignores the factor: it uses a long side of
 smaller.
 
 **Few photos?** Every 8th photo is held out as a test view, so an eighth of your photos never reaches the scene.
-`--test-every N` in steps 1, 2 and 4 holds out every Nth photo instead: with `--test-every 30`, a set of 60 photos
-keeps 2 for testing instead of 8. The numbers that steps 2 and 4 print are then measured on those test views.
-`ffsplat eval` has no such option and always measures every 8th photo, so with another N it also measures photos the
-scene was trained on, and its numbers come out too good.
+`--test-every N` holds out every Nth photo instead: with `--test-every 30`, a set of 60 photos keeps 2 for testing
+instead of 8. Pass the same value to steps 1, 2, 4 and 5, so that all of them agree on which photos are test views.
 
 **Already have a trained scene?** Skip step 1. Any INRIA-style 3DGS `.ply` with SH degree 3 in COLMAP's coordinates
 (not normalized) works as the input of step 2.

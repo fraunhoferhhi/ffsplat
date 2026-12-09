@@ -47,8 +47,9 @@ SOG-XT, a folder with a `container_meta.yaml` as ffsplat's YAML container. SOG-X
 `--folder` as a folder.
 
 Everything that measures quality takes `--dataset-path`: the COLMAP or Blender folder the scene was trained on. Its
-test views are rendered and compared to the photos, which gives PSNR, SSIM, LPIPS and size. Add `--report-html DIR` to
-`convert`, `eval`, `compare` or `sweep` for a report to open in a browser.
+test views are rendered and compared to the photos, which gives PSNR, SSIM, LPIPS and size. In a COLMAP folder every
+8th photo is a test view; if you trained with another `--test-every`, pass the same value here. Add
+`--report-html DIR` to `convert`, `eval`, `compare` or `sweep` for a report to open in a browser.
 
 ## Install options
 
