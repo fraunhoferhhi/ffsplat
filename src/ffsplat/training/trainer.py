@@ -52,6 +52,8 @@ SplatTensors = tuple[Tensor, Tensor, Tensor, Tensor, Tensor]
 class TrainConfig:
     # Input scene: 3DGS-INRIA .ply file, or a SOG-XT folder or archive
     input: str = tyro.MISSING
+    # Format of --input: 3DGS-INRIA.ply, SOG-XT or smurfx. Inferred from --input when omitted.
+    input_format: str | None = None
     # Dataset directory (COLMAP or Blender)
     dataset_path: str = tyro.MISSING
     # Directory to save results
@@ -170,7 +172,7 @@ class Trainer:
         self.scene_scale = train_parser.scene_scale * 1.1
         print("Scene scale:", self.scene_scale)
 
-        gaussians = decode_gaussians(cfg.input).to(self.device)
+        gaussians = decode_gaussians(cfg.input, cfg.input_format).to(self.device)
         self.sh_degree = gaussians.sh_degree
         self.splats = TrainableSplats.from_gaussians(gaussians, device=self.device)
         self.optimizers = create_optimizers(self.splats, cfg, self.scene_scale)
