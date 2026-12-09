@@ -108,15 +108,11 @@ class AblationConfig:
     renderer_label: str = "ablation"
     measure_lpips: bool = True
     measure_dreamsim: bool = False
-    ssim_mode: str = "torchmetrics"
     quiet: bool = False
     eval_data_factor: int = -1
     test_every: int = 8
     early_stop_drop: float = 2.0
-    split: str = "val"
     eval_device: str = "cuda"
-    eval_down_sample_factor: int = 1
-    eval_max_images: int = -1
     report_level: str = "stats"
 
 

@@ -36,13 +36,13 @@ def _build_parser() -> argparse.ArgumentParser:
         nargs="+",
         choices=ATTRIBUTE_CHOICES,
         default=None,
-        help="Attributes to sweep (defaults to the full set for the selected base format)",
+        help="Attributes whose codebook size is lowered (default: every attribute of --output-format)",
     )
     parser.add_argument(
-        "--base-format",
+        "--output-format",
         choices=PROFILE_CHOICES,
         default=DEFAULT_BASE_FORMAT,
-        help="Base encoding format (controls the template YAML and attribute set)",
+        help=f"Format whose codebooks are varied; it sets the attributes (default: {DEFAULT_BASE_FORMAT})",
     )
     parser.add_argument(
         "--k-values",
@@ -92,13 +92,13 @@ def main(argv: list[str] | None = None) -> None:
     input_format = resolve_input_format(input_path=args.input, input_format=args.input_format, verbose=False)
     if input_format is None:
         parser.error("--input-format is required when it cannot be inferred from --input.")
-    profile_descriptor = get_profile_descriptor(args.base_format)
+    profile_descriptor = get_profile_descriptor(args.output_format)
     if args.attributes is None:
         attributes = list(profile_descriptor.attribute_choices)
     else:
         invalid = sorted(set(args.attributes) - set(profile_descriptor.attribute_choices))
         if invalid:
-            parser.error(f"Attributes {invalid} are not available for base format {args.base_format}")
+            parser.error(f"Attributes {invalid} are not available for --output-format {args.output_format}")
         attributes = args.attributes
 
     cfg = AblationConfig(
@@ -112,7 +112,7 @@ def main(argv: list[str] | None = None) -> None:
         k_values=args.k_values,
         quantizers=args.quantizers,
         init_modes=args.inits,
-        base_format=args.base_format,
+        base_format=args.output_format,
         measure_lpips=not args.no_lpips,
         measure_dreamsim=args.dreamsim,
         quiet=args.quiet,
