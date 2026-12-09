@@ -76,21 +76,32 @@ ffsplat convert --input point_cloud.ply --output-format SOG-XT --output scene.so
 
 ![HTML report: metrics, size per file, and a test view next to its ground truth](docs/images/report.jpg)
 
-## Web viewer
+## Share a scene as a web page
 
-`ffsplat html` writes a web page that renders a SOG-XT scene in the browser, on WebGPU or, where that is missing,
-WebGL2. The scene loads progressively: a coarse frame first, then attribute by attribute, with a panel that shows what
-each one costs in bytes and lets you switch it off. It is the viewer running on the
-[KISS-GS project page](https://fraunhoferhhi.github.io/KISS-GS/), so try it there. `--dataset-path` gives the page its
-camera: without it the scene is neither upright nor centered. Source: `html_viewer_gpu/`; options:
-[HTML_VIEWER.md](HTML_VIEWER.md).
+`ffsplat html --bundled` packs a SOG-XT scene and its viewer into one HTML file. Send that file to anyone: it opens in
+their browser straight from disk, with nothing to install. Here is one to try, Garden with 256,000 Gaussians:
+[MipNeRF360-Garden-256k.html](https://github.com/fraunhoferhhi/KISS-GS/releases/download/scenes-eccv2026/MipNeRF360-Garden-256k.html)
+(5.5 MB).
+
+```bash
+ffsplat html --input scene.sog-xt --bundled \
+    --dataset-path 360_v2/garden               # scene.html
+```
+
+`--dataset-path` gives the page its camera: without it the scene is neither upright nor centered.
+
+Bundling costs size. The viewer adds about 270 kB, and the scene takes a third more space inside the HTML file than
+as `.sog-xt`: the Garden example is 3.9 MB as SOG-XT and 5.5 MB as a page. If a web server hosts the page, leave out
+`--bundled`. You then get a small page, the viewer script and the scene's images at their own size, and the scene
+shows up while it loads. This version does not open from disk.
 
 ```bash
 ffsplat html --input scene.sog-xt --output web/index.html \
-    --dataset-path 360_v2/garden               # a page and a folder of images for any web server
-ffsplat html --input scene.sog-xt --bundled \
-    --dataset-path 360_v2/garden               # scene.html: scene and viewer in one file
+    --dataset-path 360_v2/garden
 ```
+
+It is the viewer of the [KISS-GS project page](https://fraunhoferhhi.github.io/KISS-GS/). Hosting, embedding and
+options: [HTML_VIEWER.md](HTML_VIEWER.md).
 
 ## Reproduce KISS-GS
 
