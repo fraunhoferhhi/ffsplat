@@ -45,7 +45,7 @@ from ..cli.convert import (
     _maybe_run_dataset_evaluation,
     _validate_input,
 )
-from ..cli.format_discovery import INPUT_FORMAT_HELP, discover_output_formats
+from ..cli.format_discovery import INPUT_FORMAT_HELP, OUTPUT_FORMAT_HELP, check_output_format, discover_output_formats
 from ..cli.metrics import format_metric_label, get_metric_spec
 from ..cli.pretty import (
     FG_GRAY,
@@ -136,18 +136,6 @@ class CompareConfig:
 class FormatEntry:
     format_name: str
     output_dir: Path
-
-
-def _normalize_output_formats(values: Sequence[str] | None) -> list[str]:
-    if not values:
-        return []
-    parsed: list[str] = []
-    for entry in values:
-        for item in entry.split(","):
-            normalized = item.strip()
-            if normalized:
-                parsed.append(normalized)
-    return parsed
 
 
 def _plan_format_dirs(root: Path, formats: list[str]) -> list[FormatEntry]:
@@ -888,7 +876,7 @@ def _build_parser() -> ArgumentParser:
     formats_group.add_argument(
         "--output-format",
         action="append",
-        help="Desired output formats (repeatable, comma-separated values allowed)",
+        help=f"Output format to compare; repeat the option for each one: {OUTPUT_FORMAT_HELP}",
     )
     formats_group.add_argument(
         "--all-output-formats",
@@ -951,9 +939,9 @@ def main() -> None:
     if cfg.all_output_formats:
         output_formats = discover_output_formats()
     else:
-        output_formats = _normalize_output_formats(cfg.output_format)
-    if not output_formats:
-        parser.error("No output formats were discovered")
+        output_formats = cfg.output_format
+        for output_format in output_formats:
+            check_output_format(parser, output_format)
     reference_format = cfg.reference
     if reference_format and reference_format not in output_formats:
         parser.error("--reference must be one of the requested output formats")
