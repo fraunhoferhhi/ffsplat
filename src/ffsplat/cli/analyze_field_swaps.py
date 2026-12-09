@@ -45,7 +45,7 @@ class AnalyzerConfig:
     model_path: Path
     output_dir: Path
     input_format: str | None = None  # None: decode_gaussians infers it
-    output_format: str = "SOG-web-png"
+    output_format: str = "SOG-codebook-align"
     fields: tuple[str, ...] = FIELD_CHOICES
     eval_split: str = "eval"
     eval_data_factor: int = -1
@@ -89,8 +89,11 @@ def _build_parser() -> ArgumentParser:
     )
     parser.add_argument(
         "--output-format",
-        default="SOG-web-png",
-        help=f"Format of the lossy snapshot: {OUTPUT_FORMAT_HELP} (default: SOG-web-png).",
+        default="SOG-codebook-align",
+        help=(
+            f"Format of the lossy snapshot: {OUTPUT_FORMAT_HELP}. It must store inverse_sorted_indices, so that the "
+            "swapped attributes belong to the same Gaussians (default: SOG-codebook-align, made for this)."
+        ),
     )
     parser.add_argument(
         "--output",
@@ -524,16 +527,12 @@ def run_field_swap_analysis(cfg: AnalyzerConfig) -> list[VariantResult]:
         base_components = _clone_components(baseline_aligned)
         encoded_components = _clone_components(encoded_aligned)
     else:
-        if inverse_indices is None:
-            LOGGER.warning(
-                "inverse_sorted_indices asset missing; field swaps may be misaligned with the encoded permutation."
-            )
-        else:
-            LOGGER.warning(
-                "inverse_sorted_indices size mismatch (expected %d, got %d); skipping aligned baseline.",
-                baseline_gaussians.num_gaussians,
-                inverse_indices.numel(),
-            )
+        found = "no inverse_sorted_indices" if inverse_indices is None else f"{inverse_indices.numel()} sorted indices"
+        raise RuntimeError(
+            f"{cfg.output_format} stores {found} for {baseline_gaussians.num_gaussians} Gaussians: the swaps cannot be "
+            "matched to the Gaussians they come from. Use a format that stores inverse_sorted_indices, such as "
+            "SOG-codebook-align."
+        )
 
     swap_results: list[VariantResult] = []
     for field in fields:

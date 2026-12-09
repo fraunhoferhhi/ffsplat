@@ -57,8 +57,7 @@ def test_analyze(tmp_path: Path, chair: Gaussians, chair_dataset: Path, monkeypa
     encode_gaussians_to_path(square, destination=tmp_path / "square", output_format="3DGS-INRIA.ply", verbose=False)
     ply = tmp_path / "square" / "point_cloud.ply"
     args = ["--dataset-path", chair_dataset, "--input", ply, "--output", tmp_path]
-    options = ["--output-format", "SOG-codebook-align", "--no-lpips"]
-    monkeypatch.setattr(sys, "argv", ["ffsplat analyze", *map(str, args), *options])
+    monkeypatch.setattr(sys, "argv", ["ffsplat analyze", *map(str, args), "--no-lpips"])  # default SOG-codebook-align
     analyze_field_swaps.main()
     assert len((tmp_path / "results.jsonl").read_text().splitlines()) == 8  # clean, aligned, five swaps, all encoded
 
