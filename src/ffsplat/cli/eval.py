@@ -571,9 +571,11 @@ def main() -> None:
         "--external-compression",
         type=str,
         default=None,
+        metavar="NAME",
         help=(
-            "Evaluate an externally-compressed scene directory. Each --input is expected to contain "
-            "'decompressed/point_cloud_<method>.ply' and a 'compression_stats.json' with 'compressed_size_bytes'."
+            "Evaluate the result of another compression method NAME: each --input is a folder with "
+            "decompressed/point_cloud_NAME.ply (read as 3DGS-INRIA.ply, rendered) and compression_stats.json, "
+            'which holds {"NAME": {"compressed_size_bytes": N}} (the size reported).'
         ),
     )
     parser.add_argument(
@@ -603,6 +605,10 @@ def main() -> None:
     )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging.")
     args = parser.parse_args()
+    if args.external_compression is not None:
+        if args.input_format not in (None, ["3DGS-INRIA.ply"]):
+            parser.error("--external-compression reads 3DGS-INRIA.ply files: leave out --input-format")
+        args.input_format = ["3DGS-INRIA.ply"]
 
     input_formats = _resolve_input_formats(
         input_paths=args.input,
