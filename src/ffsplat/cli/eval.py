@@ -38,8 +38,7 @@ from ..reports.evaluation import (
 )
 from ..reports.html import write_html_report
 from ..storage import SceneContainer, ingest_container
-from ..utils.device import default_device
-from .dataset_args import add_dataset_args
+from .dataset_args import GPU_DEVICE_HELP, add_dataset_args
 from .format_discovery import INPUT_FORMAT_HELP
 from .input_format_infer import resolve_input_format
 
@@ -600,8 +599,8 @@ def main() -> None:
     parser.add_argument(
         "--device",
         type=str,
-        default=default_device(),
-        help="Device for decoding and evaluation (default: cuda if torch finds a GPU, else cpu); rendering needs cuda",
+        default="cuda",
+        help=GPU_DEVICE_HELP,
     )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging.")
     args = parser.parse_args()

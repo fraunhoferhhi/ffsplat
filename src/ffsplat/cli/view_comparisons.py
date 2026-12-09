@@ -183,7 +183,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "--device",
         type=str,
         default=default_device(),
-        help="Device for decoding and rendering (default: cuda if torch finds a GPU, else cpu); rendering needs cuda",
+        help=(
+            "Device, e.g. cuda:1 (default: cuda if torch finds a GPU, else cpu). Scenes given with --input are "
+            "rendered with gsplat, which needs a GPU; --rendered-input is only measured and works on the CPU too."
+        ),
     )
     parser.add_argument("--no-progress", action="store_true", help="Disable tqdm progress bars during dataset loading.")
     parser.add_argument(

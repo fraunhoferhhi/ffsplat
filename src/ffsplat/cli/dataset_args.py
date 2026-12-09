@@ -1,4 +1,4 @@
-"""The dataset options of every command that measures a scene on the test views of a dataset."""
+"""The dataset and device options of the commands that measure a scene on the test views of a dataset."""
 
 from __future__ import annotations
 
@@ -16,6 +16,10 @@ EVAL_DATA_FACTOR_HELP = (
 TEST_EVERY_HELP = (
     "Every N-th image (0, N, 2N, ...) is a test image, as in compact and finetune; give the value the scene was "
     "trained with (default: 8). COLMAP only: a Blender dataset has its own test split."
+)
+
+GPU_DEVICE_HELP = (
+    "GPU to work on, e.g. cuda:1 (default: cuda). The test views are rendered with gsplat, which needs a GPU."
 )
 
 

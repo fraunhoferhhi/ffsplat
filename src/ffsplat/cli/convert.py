@@ -74,8 +74,9 @@ def _build_parser() -> ArgumentParser:
         type=str,
         default=default_device(),
         help=(
-            "Device for decoding and encoding (default: cuda if torch finds a GPU, else cpu); on the CPU only the "
-            "ply formats and SOG-lossless encode, the others need a GPU for k-means"
+            "Device for decoding, encoding and --dataset-path, e.g. cpu or cuda:1 (default: cuda if torch finds a GPU, "
+            "else cpu). On the CPU only the ply formats and SOG-lossless encode, the others need a GPU for k-means; "
+            "--dataset-path renders with gsplat, which needs a GPU."
         ),
     )
     parser.add_argument(

@@ -7,8 +7,7 @@ import logging
 from pathlib import Path
 
 from ..experiments.format_ablation import AblationConfig, run_format_ablation
-from ..utils.device import default_device
-from .dataset_args import add_dataset_args
+from .dataset_args import GPU_DEVICE_HELP, add_dataset_args
 from .format_discovery import INPUT_FORMAT_HELP
 from .input_format_infer import resolve_input_format
 
@@ -36,8 +35,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--device",
         type=str,
-        default=default_device(),
-        help="Device for encoding and evaluation (default: cuda if torch finds a GPU, else cpu); rendering needs cuda",
+        default="cuda",
+        help=GPU_DEVICE_HELP,
     )
     parser.add_argument("--no-lpips", action="store_true", help="Skip LPIPS metric during evaluation.")
     parser.add_argument("--dreamsim", action="store_true", help="Also compute DreamSim (slow, downloads weights).")

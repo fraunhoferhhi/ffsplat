@@ -63,7 +63,7 @@ from ..reports.html import write_compare_summary_html, write_html_report
 from ..reports.timings import build_timing_groups, build_timing_rows, write_compare_timing_csv
 from ..utils.device import default_device
 from ..utils.units import bytes_to_megabytes
-from .dataset_args import add_dataset_args
+from .dataset_args import GPU_DEVICE_HELP, add_dataset_args
 from .input_format_infer import resolve_input_format
 
 JSON_INDENT = 2
@@ -918,8 +918,8 @@ def _build_parser() -> ArgumentParser:
     parser.add_argument(
         "--device",
         type=str,
-        default=default_device(),
-        help="Device for encoding and evaluation (default: cuda if torch finds a GPU, else cpu); rendering for --dataset-path needs cuda",
+        default="cuda",
+        help=GPU_DEVICE_HELP,
     )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging")
     return parser
