@@ -7,6 +7,7 @@ import shutil
 import sys
 from typing import Any
 
+import pytest
 from test_html_viewer import _archive
 
 from ffsplat.cli import __main__ as root_cli
@@ -91,3 +92,17 @@ def test_multi_scene_export_with_the_project_page_flags(monkeypatch, tmp_path) -
     assert '"loadingIndicator":false' in document
     assert 'branding: {"mark":"KISS-GS"}' in document
     assert 'ui: {"mode":"tour-step"}' in document
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--multi-scene", "--dataset-path", "data"], "--dataset-path-lookup"),
+        (["--brand-subtitle", "subtitle"], "need --brand"),
+        (["--scene-order", "scene"], "needs --multi-scene"),
+    ],
+)
+def test_options_that_would_be_ignored_stop_the_parse(monkeypatch, tmp_path, capsys, args, message) -> None:
+    with pytest.raises(SystemExit):
+        _ffsplat_html(monkeypatch, "--input", str(tmp_path), *args)
+    assert message in capsys.readouterr().err

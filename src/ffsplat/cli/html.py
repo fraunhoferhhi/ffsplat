@@ -41,7 +41,10 @@ def _build_parser() -> ArgumentParser:
     parser.add_argument(
         "--dataset-path",
         type=Path,
-        help="Dataset directory used to derive scene centering, orientation, and camera.",
+        help=(
+            "Dataset of the scene, used to derive centering, orientation and the start camera "
+            "(not with --multi-scene: use --dataset-path-lookup there)."
+        ),
     )
     parser.add_argument(
         "--dataset-path-lookup",
@@ -82,11 +85,11 @@ def _build_parser() -> ArgumentParser:
     )
     parser.add_argument(
         "--brand-href",
-        help="Optional link target for the identity mark.",
+        help="Link target of the --brand mark.",
     )
     parser.add_argument(
         "--brand-subtitle",
-        help="Optional second line under the identity mark.",
+        help="Second line under the --brand mark.",
     )
     parser.add_argument(
         "--no-showcase",
@@ -201,7 +204,14 @@ def _scene_settings(
 
 
 def main() -> None:
-    cfg = _build_parser().parse_args()
+    parser = _build_parser()
+    cfg = parser.parse_args()
+    if cfg.multi_scene and cfg.dataset_path is not None:
+        parser.error("--dataset-path describes one scene; with --multi-scene use --dataset-path-lookup")
+    if cfg.brand is None and (cfg.brand_href is not None or cfg.brand_subtitle is not None):
+        parser.error("--brand-href and --brand-subtitle need --brand")
+    if cfg.scene_order and not cfg.multi_scene:
+        parser.error("--scene-order needs --multi-scene")
     if cfg.multi_scene:
         scene_archives = _order_multi_scene_archives(_discover_multi_scene_archives(cfg.input), cfg.scene_order)
     else:
@@ -211,13 +221,11 @@ def main() -> None:
         name: [float(component) for component in color.split(",")]
         for name, color in (entry.split("=", 1) for entry in cfg.dataset_background_lookup)
     }
-    # --dataset-path describes one scene; multi-scene pages resolve theirs through the lookups.
-    dataset_path = None if cfg.multi_scene else cfg.dataset_path
     scenes = [
         ViewerScene(
             name,
             archive_path,
-            _scene_settings(name, dataset_path, dataset_roots, cfg.background_color, dataset_backgrounds),
+            _scene_settings(name, cfg.dataset_path, dataset_roots, cfg.background_color, dataset_backgrounds),
         )
         for name, archive_path in scene_archives
     ]
