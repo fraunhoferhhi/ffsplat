@@ -1,4 +1,7 @@
-"""Pruning keeps the selected splats and their rows of the Adam state; the compaction schedule reaches its budget (CPU)."""
+"""Pruning keeps the selected splats and their rows of the Adam state; the compaction schedule reaches its budget, and
+compact checks its options before it loads anything (CPU)."""
+
+from pathlib import Path
 
 import pytest
 import torch
@@ -49,3 +52,13 @@ def test_compaction_schedule_must_reach_the_budget() -> None:
         ValueError, match="--max-steps is 5000: 1280000 Gaussians would end at 512000 instead of 256000"
     ):
         CompactConfig(budget=256_000, max_steps=5_000).resolve_pruning_ratios(1_280_000)
+
+
+def test_compact_checks_its_options_before_loading(tmp_path: Path) -> None:
+    from ffsplat.compaction.compact import CompactConfig, CompactTrainer
+
+    with pytest.raises(ValueError, match="Give one of --budget"):
+        CompactTrainer(CompactConfig(input="in.ply", output=str(tmp_path), dataset_path="missing"))
+    ply = str(tmp_path / "point_cloud.ply")  # the result would replace the input
+    with pytest.raises(ValueError, match="is the file this run writes"):
+        CompactTrainer(CompactConfig(input=ply, output=str(tmp_path), dataset_path="missing", budget=1))
