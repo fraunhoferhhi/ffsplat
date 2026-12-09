@@ -47,7 +47,7 @@ class AnalyzerConfig:
     input_format: str | None = None  # None: decode_gaussians infers it
     output_format: str = "SOG-codebook-align"
     fields: tuple[str, ...] = FIELD_CHOICES
-    eval_split: str = "eval"
+    eval_split: str = "test"
     eval_data_factor: int = -1
     test_every: int = 8
     eval_stride: int = 1
@@ -110,9 +110,9 @@ def _build_parser() -> ArgumentParser:
     )
     parser.add_argument(
         "--eval-split",
-        choices=("train", "eval", "val", "test"),
-        default="eval",
-        help="Dataset split used for evaluation (default: eval/test).",
+        choices=("train", "test"),
+        default="test",
+        help="Views to measure on: the test views (default) or the training views.",
     )
     add_dataset_args(parser)
     parser.add_argument(
@@ -167,12 +167,8 @@ def _build_parser() -> ArgumentParser:
 
 
 def _configure_dataset_indices(dataset: Dataset, *, split: str, stride: int, max_images: int) -> None:
-    if split == "train":
-        indices = np.array(dataset.parser.train_indices, copy=True)
-    elif split in {"eval", "val", "test"}:
-        indices = np.array(dataset.parser.test_indices, copy=True)
-    else:  # pragma: no cover - guarded by parser choices
-        raise ValueError(f"Unsupported dataset split: {split}")
+    split_indices = dataset.parser.train_indices if split == "train" else dataset.parser.test_indices
+    indices = np.array(split_indices, copy=True)
 
     if stride > 1:
         indices = indices[::stride]
