@@ -621,8 +621,6 @@ class InteractiveConversionTool:
         self._setup_cache_controls()
 
         # second tab: scenes listing
-        if results_path is None:
-            results_path = Path("./results")
         results_path = results_path / Path(datetime.now().replace(microsecond=0).isoformat())
         self.viewer.add_scenes(results_path, self.report_level, self._handle_report_level_change)
 
@@ -1946,7 +1944,16 @@ def main() -> None:
     add_dataset_args(
         parser, required=False, dataset_path_help=f"Optional dataset for the evaluation tab: {DATASET_KINDS}"
     )
-    parser.add_argument("--results-path", type=Path, required=False, help="Path to save images from evaluation")
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("results"),
+        help=(
+            "Folder for what you save in the UI, inside a subfolder named after the start time: scene_<id>/data "
+            "(scenes), scene_<id>/encoding_params (format YAML), scene_<id>/imgs (evaluation renders). The Scenes tab "
+            "can change it ('store at'). Default: ./results"
+        ),
+    )
     parser.add_argument("--port", type=int, default=8080, help="Port for the viewer server (default: 8080)")
     parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
 
@@ -1964,7 +1971,7 @@ def main() -> None:
         dataset_path=cfg.dataset_path,
         eval_data_factor=cfg.eval_data_factor,
         test_every=cfg.test_every,
-        results_path=cfg.results_path,
+        results_path=cfg.output,
         port=cfg.port,
         verbose=cfg.verbose,
     )

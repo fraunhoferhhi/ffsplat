@@ -28,7 +28,15 @@ def _build_parser() -> ArgumentParser:
             "html reads SOG-XT only: convert other formats first (ffsplat convert --output-format SOG-XT)."
         ),
     )
-    parser.add_argument("--output", type=Path, help="Output HTML path.")
+    parser.add_argument(
+        "--output",
+        type=Path,
+        help=(
+            "Output HTML page (default: next to --input, named after it: scene.sog-xt gives scene.html). Without "
+            "--bundled, index.js and <page name>.sog-xt.assets/ are written beside the page; pages in one folder "
+            "share that index.js."
+        ),
+    )
     parser.add_argument("--bundled", action="store_true", help="Embed scene data in one HTML file.")
     parser.add_argument(
         "--dataset-path",

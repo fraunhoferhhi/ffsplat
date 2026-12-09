@@ -98,8 +98,8 @@ def _build_parser() -> ArgumentParser:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("./outputs/field_swaps"),
-        help="Directory for the summaries.",
+        required=True,
+        help="Directory for the result tables (results.jsonl, results.csv, results.md) and, with --save-images, renders/.",
     )
     parser.add_argument(
         "--fields",
