@@ -72,7 +72,7 @@ def test_eval_published_download_only(tmp_path: Path) -> None:
     (assets / "scenes.json").write_text(json.dumps(entries))
     script = reproduce.HERE / "eval_published.py"
     for base, level in ((assets.as_uri(), []), (str(assets), ["--level", "*"])):
-        cmd = [sys.executable, str(script), "--data-root", str(tmp_path), "--out", str(tmp_path / "out"),
+        cmd = [sys.executable, str(script), "--data-root", str(tmp_path), "--output", str(tmp_path / "out"),
                "--base-url", base, "--scene", "lego", "--download-only", *level]  # fmt: skip
         subprocess.run(cmd, check=True, capture_output=True)  # noqa: S603
         names = {p.name for p in (tmp_path / "out/scenes").iterdir()}
@@ -96,6 +96,6 @@ def test_eval_published_download_only(tmp_path: Path) -> None:
     assert not scene.with_name(scene.name + ".part").exists()
     entries[0]["sha256"] = "0" * 64
     (assets / "scenes.json").write_text(json.dumps(entries))
-    cmd[cmd.index("--out") + 1] = str(tmp_path / "out2")
+    cmd[cmd.index("--output") + 1] = str(tmp_path / "out2")
     assert "checksum mismatch" in subprocess.run(cmd, capture_output=True, text=True).stderr  # noqa: S603
     assert not (tmp_path / "out2/assets/SyntheticNeRF-Lego-8k.zip").exists()  # checked before it is moved into place

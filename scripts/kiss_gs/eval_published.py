@@ -1,6 +1,6 @@
 """Download the published KISS-GS scenes and evaluate them with `ffsplat eval` under the paper protocol.
 
-    python scripts/kiss_gs/eval_published.py --data-root DATA --out OUT [--dataset P ..] [--scene P ..] [--level P ..]
+    python scripts/kiss_gs/eval_published.py --data-root DATA --output OUT [--dataset P ..] [--scene P ..] [--level P ..]
         [--base-url URL] [--download-only]
 
 The scenes are the release assets of github.com/fraunhoferhhi/KISS-GS: SOG-XT after encoding-aware fine-tuning,
@@ -71,15 +71,15 @@ def download(base_url: str, name: str, sha: str, out: Path) -> Path:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--data-root", type=Path, required=True)
-    ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--dataset", nargs="+", default=["*"])
-    ap.add_argument("--scene", nargs="+", default=["*"])
+    ap.add_argument("--data-root", type=Path, required=True, help="folder that holds the four datasets (reproduce.py)")
+    ap.add_argument("--output", type=Path, required=True, help="folder for the downloads, scenes and results")
+    ap.add_argument("--dataset", nargs="+", default=["*"], help="dataset name patterns (MipNeRF360, ...); default: all")
+    ap.add_argument("--scene", nargs="+", default=["*"], help="scene name patterns (Garden, ...); default: all")
     ap.add_argument("--level", nargs="+", help="budget (256k, max) or paper point (1-7); default: the paper points")
     ap.add_argument("--base-url", default=BASE_URL, help="release download URL, or a local directory with the assets")
-    ap.add_argument("--download-only", action="store_true")
+    ap.add_argument("--download-only", action="store_true", help="download and unpack the scenes, evaluate none")
     args = ap.parse_args()
-    out = args.out.resolve()
+    out = args.output.resolve()
 
     fetch(args.base_url, "scenes.json", out / "scenes.json")
     sha = {(e["dataset"], e["scene"], e["budget"]): e["sha256"] for e in json.loads((out / "scenes.json").read_text())}
@@ -97,7 +97,11 @@ def main() -> None:
     for (dataset, scene), folders in todo.items():  # one ffsplat eval per dataset scene: its images load once
         dataset_dir = reproduce.scene_dir(args.data_root.resolve(), dataset, scene)
         for name, metrics in reproduce.ffsplat_eval(
-            dataset_dir, folders, out / "results" / f"{dataset}-{scene}", out / "logs" / f"{dataset}-{scene}.log"
+            dataset_dir,
+            reproduce.eval_factor(dataset),
+            folders,
+            out / "results" / f"{dataset}-{scene}",
+            out / "logs" / f"{dataset}-{scene}.log",
         ).items():
             (out / "results" / f"{name}.json").write_text(json.dumps(metrics, indent=1) + "\n")
     rows = []

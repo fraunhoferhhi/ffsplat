@@ -136,7 +136,7 @@ def runner(tmp_path: Path, *args: str) -> None:
     for d in ("360_v2/garden", "nerf_synthetic/lego"):
         (tmp_path / "data" / d).mkdir(parents=True, exist_ok=True)
     cmd = [sys.executable, str(reproduce.HERE / "reproduce.py"), "--data-root", str(tmp_path / "data"),
-           "--out", str(tmp_path / "out"), *args]  # fmt: skip
+           "--output", str(tmp_path / "out"), *args]  # fmt: skip
     subprocess.run(cmd, check=True, capture_output=True)  # noqa: S603
 
 
@@ -198,7 +198,7 @@ def test_supplied_ply(tmp_path: Path) -> None:
                                  "params": {"source": str(tmp_path / "Garden-320k.ply"), "cap": 320_000}}]  # fmt: skip
     # the supplied ply is linked also when reconstruct is not among the stages
     (tmp_path / "Garden-320k.ply").write_bytes(b"ply\nformat binary_little_endian 1.0\nelement vertex 7\nend_header\n")
-    runner(tmp_path, *args, "--stages", "eval")
+    runner(tmp_path, *args, "--stage", "eval")
     assert (mcmc_dir / "point_cloud.ply").resolve() == tmp_path / "Garden-320k.ply"
     assert json.loads((mcmc_dir / "done.json").read_text())["metrics"] == {"primitives": 7}
 
@@ -229,7 +229,8 @@ def test_partial_rebuild_leaves_out_results_built_from_the_old_input(tmp_path: P
             (stage_dir / "point_cloud.ply").write_bytes(b"element vertex 256000\n")
         return 0.0
 
-    def fake_eval(dataset_dir: Path, inputs: dict[str, Path], output: Path, log: Path) -> dict[str, dict]:
+    def fake_eval(dataset_dir: Path, factor: int, inputs: dict[str, Path], output: Path, log: Path) -> dict[str, dict]:
+        assert factor == -1  # Garden: longest side 1600 px, as in compact and finetune
         return {name: {"psnr": float((path.parent / "build").read_text()), "ssim": 0, "lpips": 0, "size_bytes": 0,
                        "primitives": 256_000} for name, path in inputs.items()}  # fmt: skip
 
@@ -240,7 +241,7 @@ def test_partial_rebuild_leaves_out_results_built_from_the_old_input(tmp_path: P
     out, level = tmp_path / "out", tmp_path / "out/MipNeRF360/Garden/256k"
 
     def main(*args: str) -> dict:
-        monkeypatch.setattr(sys, "argv", ["reproduce.py", "--data-root", str(tmp_path / "data"), "--out", str(out),
+        monkeypatch.setattr(sys, "argv", ["reproduce.py", "--data-root", str(tmp_path / "data"), "--output", str(out),
                                           "--scene", "garden", "--level", "256k", "--mcmc-ply",
                                           str(tmp_path / "mcmc.ply"), *args])  # fmt: skip
         reproduce.main()
@@ -252,10 +253,17 @@ def test_partial_rebuild_leaves_out_results_built_from_the_old_input(tmp_path: P
     shutil.copytree(out, tmp_path / "copy", symlinks=True)  # a copied tree stays current (file times change)
     assert reproduce.current(tmp_path / "copy/MipNeRF360/Garden/256k/ft8000")
     shutil.rmtree(level / "compact")
-    assert main("--stages", "compact") == {}  # not evaluated yet, and the old rows are gone
-    assert main("--stages", "eval") == {"compact": 5}
+    assert main("--stage", "compact") == {}  # not evaluated yet, and the old rows are gone
+    assert main("--stage", "eval") == {"compact": 5}
     assert main() == {"compact": 5, "convert": 6, "ft4000": 7}
     assert main("--ft-steps", "8000") == {"compact": 5, "convert": 6, "ft4000": 7, "ft8000": 8}
+
+
+def test_mcmc_finds_the_data_dir() -> None:
+    for args in (["--data-dir", "/d"], ["--data-dir=/d"], ["--data_dir", "/d"]):
+        assert mcmc.trainer_data_dir(["mcmc", "--data-factor", "4", *args]) == Path("/d")
+    with pytest.raises(SystemExit):
+        mcmc.trainer_data_dir(["mcmc", "--data-factor", "4"])
 
 
 def test_examples_dir_refuses_other_commit(tmp_path: Path) -> None:

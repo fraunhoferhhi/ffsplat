@@ -120,16 +120,23 @@ def use_blender(dc) -> None:
     gsplat.rendering.rasterization = white_rasterization
 
 
+def trainer_data_dir(trainer_args: list[str]) -> Path:
+    """simple_trainer.py's --data-dir, also given as --data-dir=PATH or --data_dir; exits with a usage line without."""
+    ap = argparse.ArgumentParser(prog="mcmc.py mcmc", add_help=False, allow_abbrev=False)
+    ap.add_argument("--data-dir", "--data_dir", required=True)
+    return Path(ap.parse_known_args(trainer_args)[0].data_dir)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--gsplat-examples", help="gsplat's examples dir at the installed gsplat's commit")
     ap.add_argument("trainer_args", nargs=argparse.REMAINDER, help="simple_trainer.py arguments, starting with mcmc")
     args = ap.parse_args()
+    data_dir = trainer_data_dir(args.trainer_args)
     examples = examples_dir(args.gsplat_examples)
     sys.path.insert(0, str(examples))
     import datasets.colmap as dc  # gsplat's examples; simple_trainer.py imports the same module object
 
-    data_dir = Path(args.trainer_args[args.trainer_args.index("--data-dir") + 1])
     if (data_dir / "transforms_train.json").exists():
         use_blender(dc)
     else:
