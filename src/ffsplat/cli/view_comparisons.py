@@ -134,8 +134,33 @@ def _parse_eval_img_indices(raw: str | None) -> list[int] | None:
     return indices
 
 
+_SCENES_HELP = """\
+scenes, one block per row of the figure, in order; the options after --input or --rendered-input belong to it:
+  --input PATH           a scene to render (3DGS-INRIA.ply, SOG-XT or smurfx)
+  --rendered-input DIR   a folder of .png renders of the test views, one per view in name order, from another method
+  --input-format FORMAT  format of the --input before it; inferred when omitted
+  --label TEXT           row name (default: the file or folder name); give it for every scene or for none
+  --group TEXT           group name, written to the manifest; give it for every scene or for none
+  --size-bytes N         size shown in the row (default: the size of the file or folder)
+
+example:
+  ffsplat view-comparisons --dataset-path tandt/truck --output figures \\
+      --display-longest-side 800 --crop-width 200 --offset-x 400 --offset-y 300 \\
+      --input compact/ply/point_cloud_10000.ply --label "INRIA 10k" \\
+      --input ft/scene.sog-xt --label "SOG-XT"
+"""
+
+
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Generate grouped LaTeX view-comparison fragments.")
+    parser = argparse.ArgumentParser(
+        description="Generate grouped LaTeX view-comparison fragments.",
+        usage=(
+            "%(prog)s --dataset-path DIR --output DIR --display-longest-side PX --crop-width PX --offset-x X "
+            "--offset-y Y [options] (--input PATH | --rendered-input DIR) [scene options] ..."
+        ),
+        epilog=_SCENES_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     add_dataset_args(parser)
     parser.add_argument(
         "--eval-img-indices",

@@ -106,3 +106,9 @@ def test_save_display_assets_writes_display_sized_assets_and_records_crop_boxes(
         assert full_image.size == (8, 5)
     with Image.open(assets.zoom_relpaths[4]) as crop_image:
         assert crop_image.size == (8, 4)
+
+
+def test_help_shows_how_to_pass_the_scenes() -> None:
+    help_text = vc_cli._build_parser().format_help()
+    for option in ("--input", "--rendered-input", "--input-format", "--label", "--group", "--size-bytes"):
+        assert f"  {option} " in help_text
