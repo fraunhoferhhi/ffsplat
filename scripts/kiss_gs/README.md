@@ -297,6 +297,7 @@ By the subsections of the paper's method section. A path without a folder is in 
 | – the differentiable codec, the losses                   | `src/ffsplat/sogxt/`: `core.py`, `losses.py`                                                                              |
 | Evaluation protocol for 3DGS compression                 | `ffsplat eval` (`src/ffsplat/reports/evaluation.py`), see [Evaluation protocol](#evaluation-protocol)                     |
 | the ablation table of SOG-XT                             | `ffsplat ablate-format`, see [above](#the-ablation-table)                                                                 |
+| the figures with crops of test views                     | `scripts/kiss_gs/view_comparisons.py`: renders the views and writes the LaTeX                                             |
 
 SOG-XT is implemented twice: as the operation list of `SOG-XT.yaml` for `ffsplat convert`, so that it can be ablated,
 swept and edited in `ffsplat live`, and as a differentiable torch module, `src/ffsplat/sogxt/`, for fine-tuning. A
