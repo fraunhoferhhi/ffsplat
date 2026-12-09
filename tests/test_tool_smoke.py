@@ -47,18 +47,25 @@ def test_ablate_codebook(tmp_path: Path, chair_ply: Path, chair_dataset: Path) -
     assert [(run["attribute"], run["K"]) for run in runs] == [("baseline", None), ("opacities", 16)]
 
 
-def test_analyze(tmp_path: Path, chair: Gaussians, chair_dataset: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # SOG-codebook-align sorts into a square grid without padding, and analyze needs every Gaussian back: 89 x 89
-    n = 89 * 89
-    square = Gaussians.from_tensor_components(
+def test_analyze(
+    tmp_path: Path,
+    chair: Gaussians,
+    chair_dataset: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture,
+) -> None:
+    # SOG-codebook-align (the default) keeps a square number, 89 x 89 here: analyze measures every row on those
+    n = 89 * 89 + 5
+    scene = Gaussians.from_tensor_components(
         means=chair.means.data[:n], quaternions=chair.quaternions.data[:n], scales=chair.scales.data[:n],
         opacities=chair.opacities.data[:n], sh=chair.sh.data[:n],
     )  # fmt: skip
-    encode_gaussians_to_path(square, destination=tmp_path / "square", output_format="3DGS-INRIA.ply", verbose=False)
-    ply = tmp_path / "square" / "point_cloud.ply"
+    encode_gaussians_to_path(scene, destination=tmp_path / "scene", output_format="3DGS-INRIA.ply", verbose=False)
+    ply = tmp_path / "scene" / "point_cloud.ply"
     args = ["--dataset-path", chair_dataset, "--input", ply, "--output", tmp_path]
-    monkeypatch.setattr(sys, "argv", ["ffsplat analyze", *map(str, args), "--no-lpips"])  # default SOG-codebook-align
+    monkeypatch.setattr(sys, "argv", ["ffsplat analyze", *map(str, args), "--no-lpips"])
     analyze_field_swaps.main()
+    assert "use these 7921, 5 are left out" in capsys.readouterr().out
     assert len((tmp_path / "results.jsonl").read_text().splitlines()) == 8  # clean, aligned, five swaps, all encoded
 
 

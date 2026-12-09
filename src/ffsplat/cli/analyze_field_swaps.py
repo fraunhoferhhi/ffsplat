@@ -14,10 +14,11 @@ import numpy as np
 import torch
 
 from ..coding.scene_decoder import decode_gaussians
-from ..coding.scene_encoder import encode_gaussians_to_memory
+from ..coding.scene_encoder import EncodingParams, encode_gaussians_to_memory
 from ..datasets.dataset import Dataset
 from ..io.images import decode_image_bytes
 from ..models.gaussians import Gaussians
+from ..models.transformations.sort_ops import PLAS
 from ..reports.evaluation import (
     EvaluationConfig,
     EvaluationRun,
@@ -89,7 +90,8 @@ def _build_parser() -> ArgumentParser:
         default="SOG-codebook-align",
         help=(
             f"Format of the lossy snapshot: {OUTPUT_FORMAT_HELP}. It must store inverse_sorted_indices, so that the "
-            "swapped attributes belong to the same Gaussians (default: SOG-codebook-align, made for this)."
+            "swapped attributes belong to the same Gaussians (default: SOG-codebook-align, made for this). A format "
+            "that keeps only a square number of Gaussians, as SOG-codebook-align does, is analyzed on the ones it keeps."
         ),
     )
     parser.add_argument(
@@ -163,6 +165,16 @@ def _determine_scene_id(dataset_path: Path) -> str:
     if parts:
         return parts[-1]
     return dataset_path.name
+
+
+def _square_pruning_field(output_format: str) -> str | None:
+    """The attribute by which the format keeps only a square number of Gaussians (prune_by of its sort), if any."""
+    for op in EncodingParams.from_template_yaml(output_format).ops:
+        for transform in op["transforms"]:
+            prune_by = (transform.get("sort") or {}).get("prune_by")
+            if prune_by in FIELD_CHOICES:
+                return prune_by
+    return None
 
 
 def _clone_components(gaussians: Gaussians) -> dict[str, torch.Tensor]:
@@ -401,6 +413,14 @@ def run_field_swap_analysis(cfg: AnalyzerConfig) -> list[VariantResult]:
         cfg.input_format,
         verbose=not cfg.quiet,
     )
+    prune_by = _square_pruning_field(cfg.output_format)
+    keep = PLAS.primitive_filter_pruning_to_square_shape(baseline_gaussians.to_dict()[prune_by]) if prune_by else None
+    if keep is not None:  # the swaps need every encoded Gaussian matched to an input one: all rows use the kept ones
+        print(
+            f"{cfg.output_format} keeps only a square number of Gaussians, by {prune_by}: the baseline, the encoding "
+            f"and the swaps use these {keep.numel()}, {baseline_gaussians.num_gaussians - keep.numel()} are left out"
+        )
+        baseline_gaussians = _reorder_gaussians(baseline_gaussians, keep)
 
     LOGGER.info("Running baseline evaluation (clean input)")
     baseline_run = _evaluate_variant(
