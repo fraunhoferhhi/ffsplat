@@ -1,26 +1,13 @@
 # ffsplat
 
-ffsplat is a harness for research and development of 3D Gaussian Splatting compression methods.
+ffsplat is a toolkit for research on 3D Gaussian Splatting compression.
 
-It provides a standard set of operations such as sorting, codebooks, quantization and image codecs. A new encoding
-format is a YAML file that combines them.
-
-The `ffsplat` command line tool has several commands. The main one, `ffsplat convert`, encodes a trained scene with a
-given format; with `--dataset-path` it also decodes the result and measures size and quality on the test views. Other
-commands provide compaction, fine-tuning, viewers, comparisons of formats, parameter sweeps, ablations and HTML
-reports.
+It is a set of command line tools written in Python: compress a trained scene, measure its size and quality, fine-tune
+it, try out the parameters of a format, look at the result. Encoding, rendering and training run on an NVIDIA GPU
+with CUDA.
 
 [KISS-GS](https://fraunhoferhhi.github.io/KISS-GS/) (ECCV 2026) and its SOG-XT format were built with ffsplat, and
 their code lives here.
-
-**Where to start**
-
-- You read the KISS-GS paper and want to reproduce or build on it:
-  [scripts/kiss_gs/README.md](scripts/kiss_gs/README.md) shows where each part of the paper is in the code, checks the
-  published scenes, re-runs the whole pipeline and says what changed since the paper.
-- You have photos or a trained scene and want it as small as possible: [docs/tutorial.md](docs/tutorial.md) walks you
-  through it, no paper needed.
-- You want KISS-GS or the SOG-XT format in your own project: [docs/integrating.md](docs/integrating.md).
 
 ## Install
 
@@ -34,7 +21,7 @@ uv sync --locked --extra cu13    # CUDA 12: --extra cu12
 source .venv/bin/activate
 ```
 
-## Use it
+## Compress a ply file
 
 Convert a trained scene (an INRIA-style `point_cloud.ply`) to SOG-XT, the KISS-GS format: nine WebP images and a
 `meta.json` in one ZIP file.
@@ -44,13 +31,11 @@ ffsplat convert --input point_cloud.ply --output-format SOG-XT --output scene.so
 ```
 
 Compare both on the test views of the dataset the scene was trained on (a COLMAP or Blender folder; here Mip-NeRF 360
-_garden_, [download links](scripts/kiss_gs/README.md#datasets)), then look at the result or pass it on:
+_garden_, [download links](scripts/kiss_gs/README.md#datasets)), then look at the result:
 
 ```bash
 ffsplat eval --dataset-path 360_v2/garden --input point_cloud.ply --input scene.sog-xt
 ffsplat view --input scene.sog-xt              # in your browser, rendered on your GPU
-ffsplat html --input scene.sog-xt --bundled \
-    --dataset-path 360_v2/garden               # scene.html: scene and web viewer in one file, upright and centered
 ```
 
 Fine-tune the scene for SOG-XT against its training images to get back quality that the plain conversion loses (here
@@ -61,19 +46,15 @@ ffsplat finetune --input point_cloud.ply --dataset-path 360_v2/garden \
     --train-data-factor 4 --output ft
 ```
 
-Or evaluate one of the published KISS-GS scenes:
+Starting from photos, or aiming for a certain file size? The [tutorial](docs/tutorial.md) takes you from photos to a
+fine-tuned SOG-XT file of the size you choose, no paper needed.
 
-```bash
-curl -fLO https://github.com/fraunhoferhhi/KISS-GS/releases/download/scenes-eccv2026/MipNeRF360-Garden-256k.zip
-unzip MipNeRF360-Garden-256k.zip
-ffsplat eval --dataset-path 360_v2/garden --input MipNeRF360-Garden-256k
-```
+## Explore the parameters of a format
 
-## Play with formats live
-
-`ffsplat live` opens a scene in your browser. Pick a format, change the parameters of its operations and hit Convert:
-each result lands in the Scenes tab to fly through and compare, and with `--dataset-path` the Evaluation tab measures
-it. Unchanged steps come from a cache, so trying the next value is quick.
+A format is a YAML file that combines standard operations such as sorting, codebooks, quantization and image codecs
+([CONTAINER_FORMAT.md](CONTAINER_FORMAT.md)). `ffsplat live` opens a scene in your browser. Pick a format, change the
+parameters of its operations and hit Convert: each result lands in the Scenes tab to fly through and compare, and with
+`--dataset-path` the Evaluation tab measures it. Unchanged steps come from a cache, so trying the next value is quick.
 
 ```bash
 ffsplat live --input point_cloud.ply --dataset-path 360_v2/garden
@@ -81,26 +62,12 @@ ffsplat live --input point_cloud.ply --dataset-path 360_v2/garden
 
 ![ffsplat live: the Garden scene with the Convert tab of the format SOG-XT](docs/images/live.jpg)
 
-## Web viewer
-
-`ffsplat html` writes a web page that renders a SOG-XT scene in the browser, on WebGPU or, where that is missing,
-WebGL2. The scene loads progressively: a coarse frame first, then attribute by attribute, with a panel that shows what
-each one costs in bytes and lets you switch it off. It is the viewer running on the
-[KISS-GS project page](https://fraunhoferhhi.github.io/KISS-GS/), so try it there. You get a page and a folder of
-images for any web server, or with `--bundled` one self-contained HTML file. `--dataset-path` gives the page its
-camera: without it the scene is neither upright nor centered. Source: `html_viewer_gpu/`; options:
-[HTML_VIEWER.md](HTML_VIEWER.md).
-
-```bash
-ffsplat html --input scene.sog-xt --output web/index.html \
-    --dataset-path 360_v2/garden
-```
-
-## HTML reports
+## Understand where the bytes go
 
 Add `--report-html DIR` to `convert`, `eval`, `compare` or `sweep` and you get a report to open in any browser: size
 and quality of each result, where the bytes go, how long each step took, and the test views next to the ground truth.
-Handy to find out which part of a format is worth working on, or to send a result to a colleague.
+Handy to find out which part of a format is worth working on, or to send a result to a colleague. `compare` encodes a
+scene with several formats, `sweep` with several values of one parameter.
 
 ```bash
 ffsplat convert --input point_cloud.ply --output-format SOG-XT --output scene.sog-xt \
@@ -109,7 +76,40 @@ ffsplat convert --input point_cloud.ply --output-format SOG-XT --output scene.so
 
 ![HTML report: metrics, size per file, and a test view next to its ground truth](docs/images/report.jpg)
 
-## Other implementations
+## Web viewer
+
+`ffsplat html` writes a web page that renders a SOG-XT scene in the browser, on WebGPU or, where that is missing,
+WebGL2. The scene loads progressively: a coarse frame first, then attribute by attribute, with a panel that shows what
+each one costs in bytes and lets you switch it off. It is the viewer running on the
+[KISS-GS project page](https://fraunhoferhhi.github.io/KISS-GS/), so try it there. `--dataset-path` gives the page its
+camera: without it the scene is neither upright nor centered. Source: `html_viewer_gpu/`; options:
+[HTML_VIEWER.md](HTML_VIEWER.md).
+
+```bash
+ffsplat html --input scene.sog-xt --output web/index.html \
+    --dataset-path 360_v2/garden               # a page and a folder of images for any web server
+ffsplat html --input scene.sog-xt --bundled \
+    --dataset-path 360_v2/garden               # scene.html: scene and viewer in one file
+```
+
+## Reproduce KISS-GS
+
+The scenes of the paper are published. Download one and evaluate it:
+
+```bash
+curl -fLO https://github.com/fraunhoferhhi/KISS-GS/releases/download/scenes-eccv2026/MipNeRF360-Garden-256k.zip
+unzip MipNeRF360-Garden-256k.zip
+ffsplat eval --dataset-path 360_v2/garden --input MipNeRF360-Garden-256k
+```
+
+[scripts/kiss_gs/README.md](scripts/kiss_gs/README.md) has the rest: where each part of the paper is in the code, a
+script that checks all 168 published scenes against the paper's numbers, one that re-runs the whole pipeline from
+reconstruction to fine-tuning, and what to expect from a re-run.
+
+## Use KISS-GS in your own project
+
+[docs/integrating.md](docs/integrating.md) shows how to read and write SOG-XT from your own 3DGS code, and how to put
+the fine-tuning or the compaction into your trainer.
 
 People have started to build KISS-GS into their own tools, which makes us very happy. These are independent projects
 that we have not reviewed. Built your own? Open an issue or a pull request and we'll add it here.
