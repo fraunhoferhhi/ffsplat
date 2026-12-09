@@ -132,8 +132,8 @@ def main() -> None:
     ap.add_argument("--gsplat-examples", help="gsplat's examples dir at the installed gsplat's commit")
     ap.add_argument("trainer_args", nargs=argparse.REMAINDER, help="simple_trainer.py arguments, starting with mcmc")
     args = ap.parse_args()
+    examples = examples_dir(args.gsplat_examples)  # first: without arguments the script prints how to get gsplat
     data_dir = trainer_data_dir(args.trainer_args)
-    examples = examples_dir(args.gsplat_examples)
     sys.path.insert(0, str(examples))
     import datasets.colmap as dc  # gsplat's examples; simple_trainer.py imports the same module object
 
