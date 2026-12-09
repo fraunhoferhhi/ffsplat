@@ -24,7 +24,12 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run codebook quantization ablations using ffsplat")
     parser.add_argument("--input", type=Path, required=True, help="Input scene file or directory")
     parser.add_argument("--input-format", type=str, default=None, help=INPUT_FORMAT_HELP)
-    parser.add_argument("--output", type=Path, required=True, help="Output directory for sweep artifacts")
+    parser.add_argument(
+        "--output",
+        type=Path,
+        required=True,
+        help="Folder for SUMMARY.jsonl, baseline/metrics.json and <attribute>/<quantizer>/[<init>/]K<K>/ per variant.",
+    )
     add_dataset_args(parser)
     parser.add_argument(
         "--attributes",
@@ -66,16 +71,6 @@ def _build_parser() -> argparse.ArgumentParser:
         type=float,
         default=2.0,
         help="PSNR drop (in dB) that triggers pruning of smaller K values",
-    )
-    parser.add_argument(
-        "--baseline-dirname",
-        default="baseline",
-        help="Folder name for baseline metrics",
-    )
-    parser.add_argument(
-        "--summary-name",
-        default="SUMMARY.jsonl",
-        help="Summary file name",
     )
     parser.add_argument(
         "--quiet",
@@ -122,8 +117,6 @@ def main(argv: list[str] | None = None) -> None:
         measure_dreamsim=args.dreamsim,
         quiet=args.quiet,
         early_stop_drop=args.early_stop_drop,
-        baseline_dirname=args.baseline_dirname,
-        summary_name=args.summary_name,
     )
     run_codebook_ablation(cfg)
 

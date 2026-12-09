@@ -56,9 +56,6 @@ class AnalyzerConfig:
     measure_lpips: bool = True
     measure_dreamsim: bool = False
     save_images: bool = False
-    summary_name: str = "results.jsonl"
-    csv_name: str = "results.csv"
-    markdown_name: str = "results.md"
     quiet: bool = False
 
 
@@ -139,24 +136,6 @@ def _build_parser() -> ArgumentParser:
         "--save-images",
         action="store_true",
         help="Save rendered views for each variant under <output>/renders.",
-    )
-    parser.add_argument(
-        "--summary-name",
-        type=str,
-        default="results.jsonl",
-        help="Name of the JSONL summary file.",
-    )
-    parser.add_argument(
-        "--csv-name",
-        type=str,
-        default="results.csv",
-        help="Name of the CSV table file.",
-    )
-    parser.add_argument(
-        "--markdown-name",
-        type=str,
-        default="results.md",
-        help="Name of the Markdown table file.",
     )
     parser.add_argument(
         "--quiet",
@@ -570,9 +549,9 @@ def run_field_swap_analysis(cfg: AnalyzerConfig) -> list[VariantResult]:
     metric_names = [metric for metric in METRIC_ORDER if any(r.metrics.get(metric) is not None for r in results)]
     _print_table(results, metric_names)
 
-    _write_jsonl(cfg.output_dir / cfg.summary_name, scene_id, cfg, results)
-    _write_csv(cfg.output_dir / cfg.csv_name, results, metric_names)
-    _write_markdown(cfg.output_dir / cfg.markdown_name, results, metric_names)
+    _write_jsonl(cfg.output_dir / "results.jsonl", scene_id, cfg, results)
+    _write_csv(cfg.output_dir / "results.csv", results, metric_names)
+    _write_markdown(cfg.output_dir / "results.md", results, metric_names)
 
     return results
 
@@ -603,9 +582,6 @@ def main() -> None:
         measure_lpips=not args.no_lpips,
         measure_dreamsim=bool(args.dreamsim),
         save_images=bool(args.save_images),
-        summary_name=str(args.summary_name),
-        csv_name=str(args.csv_name),
-        markdown_name=str(args.markdown_name),
         quiet=bool(args.quiet),
     )
 

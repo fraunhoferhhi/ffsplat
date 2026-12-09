@@ -17,7 +17,12 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run an ablation ladder for a format configuration.")
     parser.add_argument("--input", type=Path, required=True, help="Input scene file (e.g. 3DGS-INRIA .ply).")
     parser.add_argument("--input-format", type=str, default=None, help=INPUT_FORMAT_HELP)
-    parser.add_argument("--output", type=Path, required=True, help="Root output directory for ablation artifacts.")
+    parser.add_argument(
+        "--output",
+        type=Path,
+        required=True,
+        help="Root folder: each run writes run_<id>/ with ablation.csv and variants/<step>/ into it.",
+    )
     add_dataset_args(parser)
     parser.add_argument(
         "--manifest",
@@ -36,12 +41,6 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--no-lpips", action="store_true", help="Skip LPIPS metric during evaluation.")
     parser.add_argument("--dreamsim", action="store_true", help="Also compute DreamSim (slow, downloads weights).")
-    parser.add_argument(
-        "--csv-path",
-        type=Path,
-        default=None,
-        help="Where to write the summary CSV (default: <output>/ablation.csv).",
-    )
     parser.add_argument(
         "--quiet",
         action="store_true",
@@ -76,7 +75,6 @@ def main(argv: list[str] | None = None) -> None:
         device=args.device,
         compute_lpips=not bool(args.no_lpips),
         compute_dreamsim=bool(args.dreamsim),
-        csv_path=args.csv_path,
         quiet=bool(args.quiet),
         verbose=bool(args.verbose),
     )

@@ -70,7 +70,6 @@ class AblationConfig:
     device: str
     compute_lpips: bool
     compute_dreamsim: bool
-    csv_path: Path | None
     quiet: bool = False
     verbose: bool = False
 
@@ -236,7 +235,7 @@ def run_format_ablation(cfg: AblationConfig) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
 
     manifest = _load_manifest(cfg.manifest_path)
-    csv_path = cfg.csv_path or (run_dir / "ablation.csv")
+    csv_path = run_dir / "ablation.csv"
 
     console_out = sys.stdout
     redirect_cm = None

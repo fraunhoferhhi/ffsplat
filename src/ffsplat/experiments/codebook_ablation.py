@@ -117,8 +117,6 @@ class AblationConfig:
     eval_device: str = "cuda"
     eval_down_sample_factor: int = 1
     eval_max_images: int = -1
-    baseline_dirname: str = "baseline"
-    summary_name: str = "SUMMARY.jsonl"
     report_level: str = "stats"
 
 
@@ -821,11 +819,11 @@ def run_codebook_ablation(config: AblationConfig) -> None:
         "dreamsim": baseline_run.mean_metrics.get("dreamsim"),
     }
 
-    baseline_dir = output_dir / config.baseline_dirname
+    baseline_dir = output_dir / "baseline"
     _write_json(baseline_dir / "metrics.json", baseline_metrics)
 
     scene_id = _determine_scene_id(config.dataset_path)
-    summary_path = output_dir / config.summary_name
+    summary_path = output_dir / "SUMMARY.jsonl"
     with summary_path.open("w", encoding="utf-8") as summary_file:
         summary_file.write(
             json.dumps({
