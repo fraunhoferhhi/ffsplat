@@ -150,7 +150,7 @@ class CompactTrainer(Trainer):
             background += 1.0
 
         data = self.train_images.data  # tensors or, for images of several sizes, lists of tensors
-        for i in tqdm.trange(self.train_images.num_images, desc="Score Gaussians", disable=self.cfg.disable_progress):
+        for i in tqdm.trange(self.train_images.num_images, desc="Score Gaussians", disable=not self.cfg.progress):
             height, width = data["image"][i].shape[:2]
             scores, _ = rasterization_importance(
                 means=splats.means,

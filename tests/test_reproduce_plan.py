@@ -170,7 +170,7 @@ def test_plan_json_level_stages(tmp_path: Path) -> None:
 
     garden, mcmc_dir = out / "MipNeRF360/Garden", out / "MipNeRF360/Garden/mcmc-1280k"
     common = {"dataset-path": str(data / "360_v2/garden"), "train-data-factor": "4", "eval-data-factor": "-1",
-              "seed": "42", "disable-progress": None}  # fmt: skip
+              "seed": "42", "no-progress": None}  # fmt: skip
     schedule = {"max-steps": "10000", "eval-steps": "10000", "spa-start-step": "200", "spa-stop-step": "5000",
                 "erank-stop-step": "5000"}  # fmt: skip
     assert command("Garden", "256k", 0) == (["ffsplat.cli.compact"], {
@@ -186,7 +186,7 @@ def test_plan_json_level_stages(tmp_path: Path) -> None:
     assert command("Lego", "64k", 2) == (["ffsplat.cli.finetune"], {
         "input": f"{lego}/compact/point_cloud.ply", "output": f"{lego}/ft8000",
         "dataset-path": str(data / "nerf_synthetic/lego"), "train-data-factor": "1", "eval-data-factor": "1",
-        "max-steps": "8000", "seed": "42", "disable-progress": None, "batch-size": "8", "global-step-offset": "40000",
+        "max-steps": "8000", "seed": "42", "no-progress": None, "batch-size": "8", "global-step-offset": "40000",
         "no-summary-html": None})  # fmt: skip
 
 

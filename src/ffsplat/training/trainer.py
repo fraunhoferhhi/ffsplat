@@ -97,8 +97,8 @@ class TrainConfig:
 
     # Dump information to tensorboard every this steps
     tb_every: int = 100
-    # Disable tqdm progress bars.
-    disable_progress: bool = False
+    # Progress bars; --no-progress also hides the dataset reader's messages
+    progress: bool = True
     # Serve the nerfview viewer during training and keep it running afterwards (the command then does not return)
     viewer: bool = False
     # Port for the viewer server
@@ -152,7 +152,7 @@ class Trainer:
         if (dataset_path / "transforms_train.json").exists():
             if cfg.train_data_factor != 1 or cfg.eval_data_factor not in (1, -1):  # -1, the default: no meaning here
                 raise ValueError("Blender datasets require --train-data-factor=1 and --eval-data-factor=1.")
-            train_parser = BlenderParser(str(dataset_path), disable_progress=cfg.disable_progress)
+            train_parser = BlenderParser(str(dataset_path), disable_progress=not cfg.progress)
             eval_parser = train_parser
         else:
             train_parser, eval_parser = (
@@ -160,8 +160,8 @@ class Trainer:
                     data_dir=str(dataset_path),
                     factor=factor,
                     test_every=cfg.test_every,
-                    disable_progress=cfg.disable_progress,
-                    quiet=cfg.disable_progress,
+                    disable_progress=not cfg.progress,
+                    quiet=not cfg.progress,
                 )
                 for factor in (cfg.train_data_factor, cfg.eval_data_factor)
             )
@@ -277,7 +277,7 @@ class Trainer:
         batches = self.train_images.batches(cfg.batch_size, cfg.seed)
 
         global_tic = time.time()
-        pbar = tqdm.tqdm(range(max_steps), disable=cfg.disable_progress)
+        pbar = tqdm.tqdm(range(max_steps), disable=not cfg.progress)
         for step in pbar:
             self._train_step = step
             if cfg.viewer:
@@ -324,7 +324,7 @@ class Trainer:
             loss = self.add_losses(step, loss)
 
             loss.backward()
-            if not cfg.disable_progress:  # loss.item() waits for the GPU
+            if cfg.progress:  # loss.item() waits for the GPU
                 pbar.set_description(f"loss={loss.item():.3f}")
             self.after_backward(step)
 

@@ -230,7 +230,7 @@ def stage_command(stage: Stage, dataset_dir: Path) -> list:
     common = [
         "--dataset-path", str(dataset_dir),
         "--train-data-factor", str(p["train_factor"]), "--eval-data-factor", str(p["eval_factor"]),
-        "--max-steps", str(p["steps"]), "--seed", str(p["seed"]), "--disable-progress",
+        "--max-steps", str(p["steps"]), "--seed", str(p["seed"]), "--no-progress",
     ]  # fmt: skip
     if stage.stage == "finetune":
         # global step offset 40000: the means learning rate starts at 0.01 ** (40000 / 4000) = 1e-20 of its initial
