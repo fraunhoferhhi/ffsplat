@@ -55,6 +55,8 @@ def _usage() -> str:
         "",
         "Options",
         "-------",
+        "  -h, --help                   Show this help and exit.",
+        "  -V, --version                Show the version of ffsplat and exit.",
         "  --torch-cpp-log-level LEVEL  Set TORCH_CPP_LOG_LEVEL for PyTorch C++ logs (default: ERROR).",
         "",
         "Commands",
