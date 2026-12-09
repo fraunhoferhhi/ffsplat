@@ -19,7 +19,7 @@ from ..models.gaussians import Gaussians
 from ..reports.context import ReportContext
 from ..reports.evaluation import evaluate_gaussians
 from ..reports.finetune_summary import write_finetune_summary_html
-from ..training.trainer import SplatTensors, TrainConfig, Trainer, result_ply
+from ..training.trainer import SplatTensors, TrainConfig, Trainer, result_ply, train_data_factor
 from .sogxt_finetune import SogXtFineTuneAdapter, final_container_path
 
 
@@ -187,6 +187,7 @@ class FinetuneTrainer(Trainer):
             raise ValueError(
                 f"--input {cfg.input} is the scene this run writes or one of its proxies; fine-tune into another --output"
             )
+        cfg.train_data_factor = train_data_factor(cfg)  # may stop the run: before the old run's files go
         shutil.rmtree(Path(cfg.output) / "stats", ignore_errors=True)  # the report reads every stats file there
         shutil.rmtree(proxies, ignore_errors=True)  # an older run's proxies would sit next to the new scene
         if cfg.summary_html:  # the summary compares the final container with step 0

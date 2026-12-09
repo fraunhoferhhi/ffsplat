@@ -30,6 +30,7 @@ import yaml
 from gsplat import export_splats
 from gsplat.rendering import rasterization
 from nerfview import CameraState, RenderTabState, apply_float_colormap
+from PIL import Image
 from torch import Tensor
 from torch.utils.tensorboard import SummaryWriter
 
@@ -58,11 +59,12 @@ class TrainConfig:
     dataset_path: str = tyro.MISSING
     # Output directory: the result, the settings (cfg.yml), the metrics (stats/) and TensorBoard logs (tb/)
     output: str = tyro.MISSING
-    # Size of the training photos (COLMAP only): 1 is images/ at full size, N > 1 divides width and height by N, -1
-    # scales down to a longest side of 1600 px. For N, ffsplat reads the folder images_N_png/, or images_N/ if it holds
-    # no JPEG files (for -1: images_1600px_png/, images_1600px/); else it resizes images/ once and keeps the PNGs in
-    # $FFSPLAT_IMAGE_CACHE_DIR or $TMPDIR/ffsplat_image_cache/.
-    train_data_factor: int = 1
+    # Size of the training photos (COLMAP only). Omitted: full size, but stops and asks if the photos in images/ are
+    # larger than 1600 px. 1: full size, from images/. N = 2, 4, ...: width and height divided by N, read from
+    # images_N_png/, or from images_N/ if it holds no JPEG files; else ffsplat resizes images/ once and keeps the PNGs
+    # in $FFSPLAT_IMAGE_CACHE_DIR or $TMPDIR/ffsplat_image_cache/. -1: longest side at most 1600 px (images_1600px_png/,
+    # images_1600px/, else resized the same way).
+    train_data_factor: int | None = None
     # Size of the test photos, as for --train-data-factor (COLMAP only). -1: longest side at most 1600 px.
     eval_data_factor: int = -1
     # Every N images there is a test image. COLMAP only: Blender datasets have their own test split.
@@ -113,6 +115,27 @@ def result_ply(output: str) -> Path:
     return Path(output) / "point_cloud.ply"
 
 
+def train_data_factor(cfg: TrainConfig) -> int:
+    """--train-data-factor, or when omitted 1 (full size); then it stops if the photos in images/ exceed 1600 px."""
+    if cfg.train_data_factor is not None:
+        return cfg.train_data_factor
+    images = Path(cfg.dataset_path) / "images"  # COLMAP; Blender photos are 800 px and have no images/
+    photos = (
+        sorted(p for p in images.iterdir() if p.is_file() and not p.name.startswith(".")) if images.is_dir() else []
+    )
+    if photos:
+        with Image.open(photos[0]) as image:
+            side = max(image.size)
+        if side > 1600:
+            raise ValueError(
+                f"The photos in {images} are {side} px on the longest side, and --train-data-factor was not given. "
+                "Choose one: --train-data-factor 4 trains on 1/4-size images (the KISS-GS paper uses 4 for the "
+                "Mip-NeRF 360 outdoor scenes and 2 for the indoor scenes), -1 limits the longest side to 1600 px, "
+                "1 trains at full size."
+            )
+    return 1
+
+
 def create_optimizers(
     splats: TrainableSplats, cfg: TrainConfig, scene_scale: float
 ) -> dict[str, torch.optim.Optimizer]:
@@ -139,6 +162,7 @@ class Trainer:
     """Optimises an existing scene against a dataset (photometric L1 + SSIM loss)."""
 
     def __init__(self, cfg: TrainConfig) -> None:
+        cfg.train_data_factor = train_data_factor(cfg)  # may stop the run: before anything is written or loaded
         set_random_seed(cfg.seed)
 
         self.cfg = cfg
