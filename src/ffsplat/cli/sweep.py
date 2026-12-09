@@ -116,28 +116,9 @@ def _format_sweep_value_any(value: int | float | str) -> str:
     return str(value)
 
 
-def _normalize_sweep_input_fields(values: list[str] | None) -> list[str] | None:
-    if not values:
-        return None
-    flattened: list[str] = []
-    for entry in values:
-        for item in entry.split(","):
-            normalized = item.strip()
-            if normalized:
-                flattened.append(normalized)
-    return flattened or None
-
-
-def _normalize_sweep_values(values: list[str]) -> list[int | float | str]:
-    flattened: list[str] = []
-    for entry in values:
-        for item in entry.split(","):
-            normalized = item.strip()
-            if normalized:
-                flattened.append(normalized)
-
+def _parse_sweep_values(values: list[str]) -> list[int | float | str]:
     parsed: list[int | float | str] = []
-    for token in flattened:
+    for token in values:
         with suppress(ValueError):
             parsed.append(int(token))
             continue
@@ -757,6 +738,10 @@ def run_sweep(cfg: SweepConfig) -> None:
 def _build_parser() -> ArgumentParser:
     parser = ArgumentParser(
         description="Sweep a single output configuration over one or more parameters.",
+        epilog=(
+            "Several swept parameters give every combination. Example: --output-format SOG-XT "
+            "--transform cluster --key cluster_divisor --values 4 8 16"
+        ),
     )
     parser.add_argument("--input", type=Path, required=True, help="Input scene file or directory")
     parser.add_argument("--input-format", type=str, default=None, help=INPUT_FORMAT_HELP)
@@ -807,36 +792,35 @@ def _build_parser() -> ArgumentParser:
     )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging")
     parser.add_argument(
-        "--sweep-transform",
+        "--transform",
         action="append",
         required=True,
-        help="Transform name to modify (repeat; order must match --sweep-key/--sweep-values).",
+        help="Name of the transform whose parameter is swept, as in the format YAML (once per swept parameter).",
     )
     parser.add_argument(
-        "--sweep-key",
+        "--key",
         action="append",
         required=True,
         help=(
-            "Dotted key path inside the transform params to set (repeat; order must match --sweep-transform). "
-            "Supports list indices as `.0` or `[0]` (e.g. `candidates[0].coding_params.method`)."
+            "Dotted path of the parameter inside the transform (once per swept parameter). "
+            "List indices as .0 or [0], e.g. candidates[0].coding_params.method."
         ),
     )
     parser.add_argument(
-        "--sweep-input-fields",
-        nargs="*",
-        action="append",
-        help=(
-            "Optional subset of input fields to target (repeat; order must match --sweep-transform). "
-            "Matches against op.input_fields (list) or op.input_fields.from_fields_with_prefix (string). "
-            "Accepts multiple values and/or comma-separated entries."
-        ),
-    )
-    parser.add_argument(
-        "--sweep-values",
+        "--values",
         nargs="+",
         action="append",
         required=True,
-        help="Sweep values to try (repeat; order must match --sweep-transform; accepts comma-separated entries).",
+        help="Values to try, separated by spaces (once per swept parameter).",
+    )
+    parser.add_argument(
+        "--input-fields",
+        nargs="*",
+        action="append",
+        help=(
+            "Only change the transform in operations on these input fields, separated by spaces (once per swept "
+            "parameter, empty for all). Matched against input_fields or from_fields_with_prefix of the operation."
+        ),
     )
     return parser
 
@@ -855,22 +839,22 @@ def main() -> None:
         parser.error("--input-format is required when it cannot be inferred from --input.")
     if args.export_3dgszip_csv is not None and not args.submethod:
         parser.error("--submethod is required when --export-3dgszip-csv is set")
-    sweep_input_fields = args.sweep_input_fields
-    if sweep_input_fields is None:
-        sweep_input_fields = [[] for _ in args.sweep_transform]
+    input_fields = args.input_fields or [[] for _ in args.transform]
+    if not len(args.transform) == len(args.key) == len(args.values) == len(input_fields):
+        parser.error("give --transform, --key, --values (and --input-fields, if used) once per swept parameter")
 
     sweeps = [
         SweepAxis(
             transform=transform,
             dotted_key=key,
-            input_fields=_normalize_sweep_input_fields(fields),
-            values=_normalize_sweep_values(values),
+            input_fields=fields or None,
+            values=_parse_sweep_values(values),
         )
         for transform, key, fields, values in zip(
-            args.sweep_transform,
-            args.sweep_key,
-            sweep_input_fields,
-            args.sweep_values,
+            args.transform,
+            args.key,
+            input_fields,
+            args.values,
             strict=True,
         )
     ]
