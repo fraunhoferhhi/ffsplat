@@ -13,6 +13,7 @@ import tyro
 from gsplat.rendering import rasterization_importance
 from torch import Tensor
 
+from ..errors import UsageError
 from ..training.splats import prune_trainable_splats_and_optimizers
 from ..training.trainer import TrainConfig, Trainer, result_ply
 from .effective_rank import effective_rank_regularization
@@ -53,7 +54,7 @@ class CompactConfig(TrainConfig):
         stage_ratios = (self.prune_ratio1, self.prune_ratio2)
         given = (self.budget is not None, self.total_prune_ratio is not None, stage_ratios != (None, None))
         if sum(given) != 1 or (given[2] and None in stage_ratios):
-            raise ValueError("Give one of --budget, --total-prune-ratio, or both --prune-ratio1 and --prune-ratio2.")
+            raise UsageError("Give one of --budget, --total-prune-ratio, or both --prune-ratio1 and --prune-ratio2.")
 
     def resolve_pruning_ratios(self, num_input_gaussians: int) -> None:
         self.validate()
@@ -61,12 +62,12 @@ class CompactConfig(TrainConfig):
             self._set_ratios_for_total_prune_ratio(self.total_prune_ratio)
         elif self.budget is not None:
             if self.budget > num_input_gaussians:
-                raise ValueError(f"--budget {self.budget} exceeds the {num_input_gaussians} Gaussians of --input")
+                raise UsageError(f"--budget {self.budget} exceeds the {num_input_gaussians} Gaussians of --input")
             self._set_ratios_for_total_prune_ratio(1.0 - self.budget / num_input_gaussians)
         prune_ratio1, prune_ratio2 = self.pruning_ratios()
         if prune_ratio2 > 0 and self.spa_stop_step >= self.max_steps:
             after_first = num_input_gaussians - round(prune_ratio1 * num_input_gaussians)
-            raise ValueError(
+            raise UsageError(
                 f"the second pruning stage runs at --spa-stop-step {self.spa_stop_step}, but --max-steps "
                 f"is {self.max_steps}: {num_input_gaussians} Gaussians would end at {after_first} instead of "
                 f"{after_first - round(prune_ratio2 * after_first)}; raise --max-steps or lower --spa-stop-step"
@@ -90,7 +91,7 @@ class CompactTrainer(Trainer):
     def __init__(self, cfg: CompactConfig) -> None:
         cfg.validate()  # before the dataset and the scene load
         if Path(cfg.input).resolve() == result_ply(cfg.output).resolve():
-            raise ValueError(f"--input {cfg.input} is the file this run writes; compact into another --output")
+            raise UsageError(f"--input {cfg.input} is the file this run writes; compact into another --output")
         super().__init__(cfg)
         cfg.resolve_pruning_ratios(self.splats.num_splats)
 

@@ -39,6 +39,7 @@ from ..datasets.blenderparser import BlenderParser
 from ..datasets.colmapparser import ColmapParser
 from ..datasets.dataset import Dataset
 from ..datasets.kind import dataset_kind
+from ..errors import UsageError
 from ..models.gaussians import Gaussians
 from ..reports.evaluation import EvaluationConfig, evaluate_gaussians
 from ..utils.seed import set_random_seed
@@ -128,13 +129,26 @@ def train_data_factor(cfg: TrainConfig) -> int:
         with Image.open(photos[0]) as image:
             side = max(image.size)
         if side > 1600:
-            raise ValueError(
+            raise UsageError(
                 f"The photos in {images} are {side} px on the longest side, and --train-data-factor was not given. "
                 "Choose one: --train-data-factor 4 trains on 1/4-size images (the KISS-GS paper uses 4 for the "
                 "Mip-NeRF 360 outdoor scenes and 2 for the indoor scenes), -1 limits the longest side to 1600 px, "
                 "1 trains at full size."
             )
     return 1
+
+
+def check_inputs(cfg: TrainConfig) -> Literal["colmap", "blender"]:
+    """Stop on what the user has to fix, before anything is written or loaded: photos too large for an omitted
+    --train-data-factor (which this resolves, see `train_data_factor`), a dataset folder `dataset_kind` does not take,
+    a missing --input. Returns the kind of the dataset."""
+    cfg.train_data_factor = train_data_factor(cfg)
+    kind = dataset_kind(
+        Path(cfg.dataset_path), train_data_factor=cfg.train_data_factor, eval_data_factor=cfg.eval_data_factor
+    )
+    if not Path(cfg.input).exists():
+        raise UsageError(f"--input {cfg.input} does not exist")
+    return kind
 
 
 def create_optimizers(
@@ -163,11 +177,7 @@ class Trainer:
     """Optimises an existing scene against a dataset (photometric L1 + SSIM loss)."""
 
     def __init__(self, cfg: TrainConfig) -> None:
-        # These two may stop the run: before anything is written or loaded.
-        cfg.train_data_factor = train_data_factor(cfg)
-        kind = dataset_kind(
-            Path(cfg.dataset_path), train_data_factor=cfg.train_data_factor, eval_data_factor=cfg.eval_data_factor
-        )
+        kind = check_inputs(cfg)
         set_random_seed(cfg.seed)
 
         self.cfg = cfg
@@ -193,7 +203,7 @@ class Trainer:
                     disable_progress=not cfg.progress,
                     quiet=not cfg.progress,
                 )
-                for factor in (cfg.train_data_factor, cfg.eval_data_factor)
+                for factor in (train_data_factor(cfg), cfg.eval_data_factor)  # given now: check_inputs set it
             )
         self.trainset = Dataset(train_parser, split="train")
         self.valset = Dataset(eval_parser, split="eval")

@@ -15,12 +15,12 @@ import tyro
 from torch import Tensor
 
 from ..coding.scene_decoder import decode_gaussians
-from ..datasets.kind import dataset_kind
+from ..errors import UsageError
 from ..models.gaussians import Gaussians
 from ..reports.context import ReportContext
 from ..reports.evaluation import evaluate_gaussians
 from ..reports.finetune_summary import write_finetune_summary_html
-from ..training.trainer import SplatTensors, TrainConfig, Trainer, result_ply, train_data_factor
+from ..training.trainer import SplatTensors, TrainConfig, Trainer, check_inputs, result_ply
 from .sogxt_finetune import SogXtFineTuneAdapter, final_container_path
 
 
@@ -185,14 +185,10 @@ class FinetuneTrainer(Trainer):
         proxies = Path(cfg.output) / "proxy_containers"
         written = (final_container_path(cfg), proxies, *([result_ply(cfg.output)] if cfg.save_ply else []))
         if any(Path(cfg.input).resolve().is_relative_to(p.resolve()) for p in written):
-            raise ValueError(
+            raise UsageError(
                 f"--input {cfg.input} is the scene this run writes or one of its proxies; fine-tune into another --output"
             )
-        # These two may stop the run: before the old run's files go.
-        cfg.train_data_factor = train_data_factor(cfg)
-        dataset_kind(
-            Path(cfg.dataset_path), train_data_factor=cfg.train_data_factor, eval_data_factor=cfg.eval_data_factor
-        )
+        check_inputs(cfg)  # before the old run's files go
         shutil.rmtree(Path(cfg.output) / "stats", ignore_errors=True)  # the report reads every stats file there
         shutil.rmtree(proxies, ignore_errors=True)  # an older run's proxies would sit next to the new scene
         if cfg.summary_html:  # the summary compares the final container with step 0
@@ -359,7 +355,7 @@ def run_cli() -> None:
     """Parse fine-tuning CLI arguments and run training."""
     cfg = tyro.cli(FinetuneConfig)
     if cfg.summary_html and not cfg.sog_xt_train.save_container_at_eval:
-        raise ValueError("--summary-html needs --sog-xt-train.save-container-at-eval; add --no-summary-html")
+        raise UsageError("--summary-html needs --sog-xt-train.save-container-at-eval; add --no-summary-html")
 
     trainer = FinetuneTrainer(cfg)
     trainer.train()

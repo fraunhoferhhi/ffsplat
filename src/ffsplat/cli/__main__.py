@@ -28,6 +28,8 @@ import os
 import sys
 from textwrap import dedent
 
+from ..errors import UsageError
+
 # In pipeline order, then the tools for format experiments.
 COMMANDS = {
     "compact": ("ffsplat.cli.compact", "Prune a trained scene to a primitive budget."),
@@ -154,8 +156,12 @@ def main() -> None:
         print(f"ffsplat: internal error: '{module_name}' has no 'main' function", file=sys.stderr)
         sys.exit(1)
 
-    # Delegate execution.
-    module.main()
+    # Delegate execution. Errors the user fixes print one line, as argparse does, instead of a traceback.
+    try:
+        module.main()
+    except UsageError as error:
+        print(f"ffsplat {cmd}: error: {error}", file=sys.stderr)
+        sys.exit(2)
 
 
 if __name__ == "__main__":  # pragma: no cover - executed when run as a module
