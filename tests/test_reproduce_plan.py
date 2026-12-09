@@ -187,7 +187,7 @@ def test_plan_json_level_stages(tmp_path: Path) -> None:
         "input": f"{lego}/compact/point_cloud.ply", "output": f"{lego}/ft8000",
         "dataset-path": str(data / "nerf_synthetic/lego"), "train-data-factor": "1", "eval-data-factor": "1",
         "max-steps": "8000", "seed": "42", "disable-progress": None, "batch-size": "8", "global-step-offset": "40000",
-        "no-save-ply": None, "no-report-html": None})  # fmt: skip
+        "no-save-ply": None, "no-summary-html": None})  # fmt: skip
 
 
 def test_supplied_ply(tmp_path: Path) -> None:

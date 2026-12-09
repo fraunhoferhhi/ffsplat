@@ -236,7 +236,7 @@ def stage_command(stage: Stage, dataset_dir: Path) -> list:
         # global step offset 40000: the means learning rate starts at 0.01 ** (40000 / 4000) = 1e-20 of its initial
         # value, i.e. the means are effectively frozen (as in the paper run)
         return [*module, *common, "--batch-size", str(p["batch_size"]),
-                "--global-step-offset", str(p["global_step_offset"]), "--no-save-ply", "--no-report-html"]  # fmt: skip
+                "--global-step-offset", str(p["global_step_offset"]), "--no-save-ply", "--no-summary-html"]  # fmt: skip
     prune = ["--budget", str(p["budget"])] if p["prune"] else ["--total-prune-ratio", "0", "--spa-rho", "0"]
     return [*module, *common, "--eval-steps", str(p["steps"]),  # the default also evaluates at steps 0 and 5000
             "--spa-start-step", str(p["spa"][0]), "--spa-stop-step", str(p["spa"][1]),

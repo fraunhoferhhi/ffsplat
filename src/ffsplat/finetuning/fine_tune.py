@@ -157,7 +157,7 @@ class FinetuneConfig(TrainConfig):
     max_steps: int = 4_000
     # Batch size for training. Learning rates are scaled automatically
     batch_size: int = 8
-    # max_steps is always evaluated, and step 0 with report_html
+    # Steps after which the test views are evaluated; --max-steps always is, and step 0 unless --no-summary-html
     eval_steps: list[int] = field(default_factory=list)
     # max_steps is always saved
     ply_steps: list[int] = field(default_factory=list)
@@ -169,8 +169,8 @@ class FinetuneConfig(TrainConfig):
     sog_xt_train: SogXtTrainConfig = field(default_factory=SogXtTrainConfig)
     # Write the fine-tuned scene <output>/scene.sog-xt as a folder instead of one ZIP.
     folder: bool = False
-    # Write an HTML summary report in output after training concludes (evaluates step 0 as well).
-    report_html: bool = True
+    # Write <output>/finetune_summary.html, before and after fine-tuning side by side (evaluates step 0 as well).
+    summary_html: bool = True
 
 
 class FinetuneTrainer(Trainer):
@@ -186,7 +186,7 @@ class FinetuneTrainer(Trainer):
             )
         shutil.rmtree(Path(cfg.output) / "stats", ignore_errors=True)  # the report reads every stats file there
         shutil.rmtree(proxies, ignore_errors=True)  # an older run's proxies would sit next to the new scene
-        if cfg.report_html:  # the summary compares the final container with step 0
+        if cfg.summary_html:  # the summary compares the final container with step 0
             cfg.eval_steps = sorted(set(cfg.eval_steps) | {0})
         train = cfg.sog_xt_train
         if not train.covsym_steps and train.covsym_step_fracs:
@@ -194,7 +194,7 @@ class FinetuneTrainer(Trainer):
         super().__init__(cfg)
         self.timing_report = (
             ReportContext(profile="fine_tune", profile_version="1", output_path=str(cfg.output), level="full")
-            if cfg.report_html
+            if cfg.summary_html
             else None
         )
         self.sogxt = SogXtFineTuneAdapter(cfg=cfg, timing_report=self.timing_report)
@@ -251,7 +251,7 @@ class FinetuneTrainer(Trainer):
         sogxt_run = evaluate_gaussians(
             gaussians=decoded,
             dataset=self.valset,
-            config=self.eval_config(step, "sog_xt", save_images=cfg.report_html),
+            config=self.eval_config(step, "sog_xt", save_images=cfg.summary_html),
         )
         sogxt_metrics = {
             "psnr": float(sogxt_run.mean_metrics.get("psnr", float("nan"))),
@@ -264,7 +264,7 @@ class FinetuneTrainer(Trainer):
             "container_size_bytes": int(size_bytes),
         }
 
-        if cfg.report_html:
+        if cfg.summary_html:
             with open(f"{self.stats_dir}/val_sog_xt_run_step{step:06d}.json", "w") as f:
                 json.dump(sogxt_run.to_dict(), f)
 
@@ -292,7 +292,7 @@ class FinetuneTrainer(Trainer):
         }
 
     def after_train(self) -> None:
-        if not self.cfg.report_html:
+        if not self.cfg.summary_html:
             return
         if self.timing_report is not None:
             steps = self.cfg.max_steps
@@ -347,8 +347,8 @@ class FinetuneTrainer(Trainer):
 def run_cli() -> None:
     """Parse fine-tuning CLI arguments and run training."""
     cfg = tyro.cli(FinetuneConfig)
-    if cfg.report_html and not cfg.sog_xt_train.save_container_at_eval:
-        raise ValueError("report_html requires sog_xt_train.save_container_at_eval=True.")
+    if cfg.summary_html and not cfg.sog_xt_train.save_container_at_eval:
+        raise ValueError("--summary-html needs --sog-xt-train.save-container-at-eval; add --no-summary-html")
 
     trainer = FinetuneTrainer(cfg)
     trainer.train()
