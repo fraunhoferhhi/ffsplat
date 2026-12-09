@@ -21,6 +21,7 @@ from torchmetrics.image.lpip import LearnedPerceptualImagePatchSimilarity
 from ..datasets.blenderparser import BlenderParser
 from ..datasets.colmapparser import ColmapParser
 from ..datasets.dataset import Dataset
+from ..datasets.kind import dataset_kind
 from ..models.gaussians import Gaussians
 
 DEFAULT_DEVICE = "cuda"
@@ -130,27 +131,17 @@ def load_dataset(
     test_every: int = 8,
     disable_progress: bool | None = None,
 ) -> Dataset:
-    """Load a dataset from path, automatically detecting COLMAP vs Blender. Blender has its own test split and one
-    image size: ``factor`` must be 1 or -1 there."""
+    """Load a COLMAP or Blender dataset (see ``dataset_kind``). Blender has its own test split and one image size:
+    ``factor`` must be 1 or -1 there."""
     if disable_progress is None:
         disable_progress = quiet or not sys.stderr.isatty()
-    colmap_dir = dataset_path / "sparse" / "0"
-    if not colmap_dir.exists():
-        colmap_dir = dataset_path / "sparse"
     parser: Any
-    if colmap_dir.exists():
+    if dataset_kind(dataset_path, eval_data_factor=factor) == "colmap":
         parser = ColmapParser(
             str(dataset_path), factor=factor, test_every=test_every, disable_progress=disable_progress, quiet=quiet
         )
-    elif (dataset_path / "transforms_train.json").exists():
-        if factor not in (1, -1):
-            raise ValueError(
-                f"--eval-data-factor {factor}: {dataset_path} is a Blender dataset, its images have one size; "
-                "use 1 or -1 (the default)."
-            )
-        parser = BlenderParser(str(dataset_path), disable_progress=disable_progress, quiet=quiet)
     else:
-        raise ValueError(f"Unsupported dataset format at {dataset_path}")
+        parser = BlenderParser(str(dataset_path), disable_progress=disable_progress, quiet=quiet)
     return Dataset(parser)
 
 

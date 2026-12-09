@@ -38,6 +38,7 @@ from ..coding.scene_decoder import decode_gaussians
 from ..datasets.blenderparser import BlenderParser
 from ..datasets.colmapparser import ColmapParser
 from ..datasets.dataset import Dataset
+from ..datasets.kind import dataset_kind
 from ..models.gaussians import Gaussians
 from ..reports.evaluation import EvaluationConfig, evaluate_gaussians
 from ..utils.seed import set_random_seed
@@ -59,13 +60,13 @@ class TrainConfig:
     dataset_path: str = tyro.MISSING
     # Output directory: the result, the settings (cfg.yml), the metrics (stats/) and TensorBoard logs (tb/)
     output: str = tyro.MISSING
-    # Size of the training photos (COLMAP only). Omitted: full size, but stops and asks if the photos in images/ are
-    # larger than 1600 px. 1: full size, from images/. N = 2, 4, ...: width and height divided by N, read from
-    # images_N_png/, or from images_N/ if it holds no JPEG files; else ffsplat resizes images/ once and keeps the PNGs
-    # in $FFSPLAT_IMAGE_CACHE_DIR or $TMPDIR/ffsplat_image_cache/. -1: longest side at most 1600 px (images_1600px_png/,
-    # images_1600px/, else resized the same way).
+    # Size of the training photos (COLMAP; a Blender dataset has one size and takes only 1 or -1). Omitted: full size,
+    # but stops and asks if the photos in images/ are larger than 1600 px. 1: full size, from images/. N = 2, 4, ...:
+    # width and height divided by N, read from images_N_png/, or from images_N/ if it holds no JPEG files; else ffsplat
+    # resizes images/ once and keeps the PNGs in $FFSPLAT_IMAGE_CACHE_DIR or $TMPDIR/ffsplat_image_cache/. -1: longest
+    # side at most 1600 px (images_1600px_png/, images_1600px/, else resized the same way).
     train_data_factor: int | None = None
-    # Size of the test photos, as for --train-data-factor (COLMAP only). -1: longest side at most 1600 px.
+    # Size of the test photos, as for --train-data-factor. -1: longest side at most 1600 px.
     eval_data_factor: int = -1
     # Every N images there is a test image. COLMAP only: Blender datasets have their own test split.
     test_every: int = 8
@@ -162,7 +163,11 @@ class Trainer:
     """Optimises an existing scene against a dataset (photometric L1 + SSIM loss)."""
 
     def __init__(self, cfg: TrainConfig) -> None:
-        cfg.train_data_factor = train_data_factor(cfg)  # may stop the run: before anything is written or loaded
+        # These two may stop the run: before anything is written or loaded.
+        cfg.train_data_factor = train_data_factor(cfg)
+        kind = dataset_kind(
+            Path(cfg.dataset_path), train_data_factor=cfg.train_data_factor, eval_data_factor=cfg.eval_data_factor
+        )
         set_random_seed(cfg.seed)
 
         self.cfg = cfg
@@ -176,9 +181,7 @@ class Trainer:
         self.writer = SummaryWriter(log_dir=f"{cfg.output}/tb")
 
         dataset_path = Path(cfg.dataset_path)
-        if (dataset_path / "transforms_train.json").exists():
-            if cfg.train_data_factor != 1 or cfg.eval_data_factor not in (1, -1):  # -1, the default: no meaning here
-                raise ValueError("Blender datasets require --train-data-factor=1 and --eval-data-factor=1.")
+        if kind == "blender":
             train_parser = BlenderParser(str(dataset_path), disable_progress=not cfg.progress)
             eval_parser = train_parser
         else:

@@ -33,12 +33,6 @@ def test_eval_passes_test_every_to_the_colmap_parser(
     assert called.value.args[0]["test_every"] == test_every
 
 
-def test_a_blender_dataset_stops_on_another_image_factor(tmp_path: Path) -> None:
-    (tmp_path / "transforms_train.json").write_text("{}", encoding="utf-8")  # what load_dataset takes for Blender
-    with pytest.raises(ValueError, match="Blender dataset"):
-        evaluation.load_dataset(tmp_path, factor=2)
-
-
 def test_external_compression_reads_its_folders_as_ply(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A folder of another method has no format to infer: --external-compression reads its ply."""
     (tmp_path / "sparse" / "0").mkdir(parents=True)

@@ -15,6 +15,7 @@ import tyro
 from torch import Tensor
 
 from ..coding.scene_decoder import decode_gaussians
+from ..datasets.kind import dataset_kind
 from ..models.gaussians import Gaussians
 from ..reports.context import ReportContext
 from ..reports.evaluation import evaluate_gaussians
@@ -187,7 +188,11 @@ class FinetuneTrainer(Trainer):
             raise ValueError(
                 f"--input {cfg.input} is the scene this run writes or one of its proxies; fine-tune into another --output"
             )
-        cfg.train_data_factor = train_data_factor(cfg)  # may stop the run: before the old run's files go
+        # These two may stop the run: before the old run's files go.
+        cfg.train_data_factor = train_data_factor(cfg)
+        dataset_kind(
+            Path(cfg.dataset_path), train_data_factor=cfg.train_data_factor, eval_data_factor=cfg.eval_data_factor
+        )
         shutil.rmtree(Path(cfg.output) / "stats", ignore_errors=True)  # the report reads every stats file there
         shutil.rmtree(proxies, ignore_errors=True)  # an older run's proxies would sit next to the new scene
         if cfg.summary_html:  # the summary compares the final container with step 0
