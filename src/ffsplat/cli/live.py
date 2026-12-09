@@ -1738,7 +1738,7 @@ class Runner:
                 device="cuda" if torch.cuda.is_available() else "cpu",
                 verbose=self.conv_tool.verbose,
                 no_lpips=not self.conv_tool.compute_lpips,
-                no_dreamsim=not self.conv_tool.compute_dreamsim,
+                dreamsim=self.conv_tool.compute_dreamsim,
             )
             convert_cli._maybe_run_dataset_evaluation(
                 cfg=cfg,

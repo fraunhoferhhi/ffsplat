@@ -49,7 +49,7 @@ _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 class EvalSettings(Protocol):
     device: str
     no_lpips: bool
-    no_dreamsim: bool
+    dreamsim: bool
     quiet: bool
     verbose: bool
 
@@ -147,7 +147,7 @@ def evaluate_baseline(*, gaussians: Gaussians, dataset: Dataset, cfg: EvalSettin
     eval_config = EvaluationConfig(
         device=cfg.device,
         compute_lpips=not cfg.no_lpips,
-        compute_dreamsim=not cfg.no_dreamsim,
+        compute_dreamsim=cfg.dreamsim,
         save_images=False,
         image_dir=None,
         image_name_prefix="uncompressed_",
@@ -184,7 +184,7 @@ def evaluate_compressed_run(
     eval_config = EvaluationConfig(
         device=cfg.device,
         compute_lpips=not cfg.no_lpips,
-        compute_dreamsim=not cfg.no_dreamsim,
+        compute_dreamsim=cfg.dreamsim,
         save_images=False,
         image_dir=None,
         image_name_prefix="compressed_",

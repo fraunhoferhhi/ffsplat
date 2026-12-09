@@ -132,9 +132,9 @@ def _build_parser() -> ArgumentParser:
         help="Skip LPIPS metric during dataset evaluation.",
     )
     parser.add_argument(
-        "--no-dreamsim",
+        "--dreamsim",
         action="store_true",
-        help="Skip DreamSim metric during dataset evaluation.",
+        help="Also compute DreamSim on --dataset-path (slow, downloads weights).",
     )
     parser.add_argument(
         "--report-assets-dir",
@@ -386,7 +386,7 @@ def _maybe_run_dataset_evaluation(
             verbose=cfg.verbose,
             assets_root=assets_root,
             compute_lpips=not cfg.no_lpips,
-            compute_dreamsim=not cfg.no_dreamsim,
+            compute_dreamsim=cfg.dreamsim,
             baseline_container=input_container,
             output_container=output_container,
             quiet=cfg.quiet,

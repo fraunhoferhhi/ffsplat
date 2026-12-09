@@ -68,7 +68,7 @@ class SweepConfig:
     export_3dgszip_csv: Path | None
     submethod: str | None
     no_lpips: bool
-    no_dreamsim: bool
+    dreamsim: bool
     no_progress: bool
     quiet: bool
     keep_going: bool
@@ -98,7 +98,7 @@ def _get_enabled_metrics(cfg: SweepConfig) -> list[str]:
     for metric in TABLE_METRICS:
         if metric == "lpips" and cfg.no_lpips:
             continue
-        if metric == "dreamsim" and cfg.no_dreamsim:
+        if metric == "dreamsim" and not cfg.dreamsim:
             continue
         enabled.append(metric)
     return enabled
@@ -661,7 +661,7 @@ def run_sweep(cfg: SweepConfig) -> None:
                             "device": cfg.device,
                             "verbose": cfg.verbose,
                             "no_lpips": cfg.no_lpips,
-                            "no_dreamsim": cfg.no_dreamsim,
+                            "dreamsim": cfg.dreamsim,
                             "quiet": True,
                         },
                     )(),
@@ -775,7 +775,7 @@ def _build_parser() -> ArgumentParser:
     add_dataset_args(parser)
     parser.add_argument("--report-html", type=Path, help="Directory for HTML report outputs")
     parser.add_argument("--no-lpips", action="store_true", help="Skip LPIPS metric during evaluation")
-    parser.add_argument("--no-dreamsim", action="store_true", help="Skip DreamSim metric during evaluation")
+    parser.add_argument("--dreamsim", action="store_true", help="Also compute DreamSim (slow, downloads weights).")
     parser.add_argument("--no-progress", action="store_true", help="Disable tqdm progress bars during dataset loading")
     parser.add_argument("--quiet", action="store_true", help="Suppress the CLI table output")
     parser.add_argument("--keep-going", action="store_true", help="Continue despite sweep failures")
@@ -881,7 +881,7 @@ def main() -> None:
         export_3dgszip_csv=args.export_3dgszip_csv,
         submethod=args.submethod,
         no_lpips=args.no_lpips,
-        no_dreamsim=args.no_dreamsim,
+        dreamsim=args.dreamsim,
         no_progress=args.no_progress,
         quiet=args.quiet,
         keep_going=args.keep_going,

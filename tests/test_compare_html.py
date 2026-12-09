@@ -29,7 +29,7 @@ def _compare_config(tmp_path: Path) -> CompareConfig:
         dataset_path=tmp_path / "dataset",
         report_html=tmp_path / "reports",
         no_lpips=False,
-        no_dreamsim=False,
+        dreamsim=True,
         quiet=True,
         keep_going=False,
         device="cpu",
