@@ -19,7 +19,7 @@ from ..models.gaussians import Gaussians
 from ..reports.context import ReportContext
 from ..reports.evaluation import evaluate_gaussians
 from ..reports.finetune_summary import write_finetune_summary_html
-from ..training.trainer import SplatTensors, TrainConfig, Trainer
+from ..training.trainer import SplatTensors, TrainConfig, Trainer, result_ply
 from .sogxt_finetune import SogXtFineTuneAdapter, final_container_path
 
 
@@ -151,7 +151,8 @@ class SogXtTrainConfig:
 
 @dataclass
 class FinetuneConfig(TrainConfig):
-    """Defaults are the paper's fine-tuning setting; only the data factors depend on the dataset."""
+    """Defaults are the paper's fine-tuning setting; only the data factors depend on the dataset.
+    Writes the fine-tuned scene to <output>/scene.sog-xt."""
 
     # Number of training steps
     max_steps: int = 4_000
@@ -159,8 +160,6 @@ class FinetuneConfig(TrainConfig):
     batch_size: int = 8
     # Steps after which the test views are evaluated; --max-steps always is, and step 0 unless --no-summary-html
     eval_steps: list[int] = field(default_factory=list)
-    # max_steps is always saved
-    ply_steps: list[int] = field(default_factory=list)
     # Paper setting: 40000 with max_steps 4000 multiplies the means learning rate by 0.01 ** 10 = 1e-20, so the
     # positions stay where the input put them; the other learning rates are not scheduled.
     global_step_offset: int = 40_000
@@ -169,6 +168,8 @@ class FinetuneConfig(TrainConfig):
     sog_xt_train: SogXtTrainConfig = field(default_factory=SogXtTrainConfig)
     # Write the fine-tuned scene <output>/scene.sog-xt as a folder instead of one ZIP.
     folder: bool = False
+    # Also write the fine-tuned Gaussians before encoding, as a 3DGS-INRIA ply: <output>/point_cloud.ply
+    save_ply: bool = False
     # Write <output>/finetune_summary.html, before and after fine-tuning side by side (evaluates step 0 as well).
     summary_html: bool = True
 
@@ -180,7 +181,8 @@ class FinetuneTrainer(Trainer):
 
     def __init__(self, cfg: FinetuneConfig) -> None:
         proxies = Path(cfg.output) / "proxy_containers"
-        if any(Path(cfg.input).resolve().is_relative_to(p.resolve()) for p in (final_container_path(cfg), proxies)):
+        written = (final_container_path(cfg), proxies, *([result_ply(cfg.output)] if cfg.save_ply else []))
+        if any(Path(cfg.input).resolve().is_relative_to(p.resolve()) for p in written):
             raise ValueError(
                 f"--input {cfg.input} is the scene this run writes or one of its proxies; fine-tune into another --output"
             )
@@ -292,6 +294,8 @@ class FinetuneTrainer(Trainer):
         }
 
     def after_train(self) -> None:
+        if self.cfg.save_ply:
+            self.export_ply()
         if not self.cfg.summary_html:
             return
         if self.timing_report is not None:

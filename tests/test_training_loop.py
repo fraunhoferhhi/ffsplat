@@ -23,7 +23,7 @@ def test_compact_then_finetune(tmp_path: Path, chair_ply: Path, chair_dataset: P
     compact.train()
     assert compact.splats.num_splats == 4000
 
-    ply = tmp_path / "cp" / "ply" / "point_cloud_12.ply"
+    ply = tmp_path / "cp" / "point_cloud.ply"
     finetune = FinetuneTrainer(FinetuneConfig(input=str(ply), output=str(tmp_path / "ft"), max_steps=6, **data))
     finetune.train()
     before, after = (

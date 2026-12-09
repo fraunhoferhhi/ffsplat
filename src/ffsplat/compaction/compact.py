@@ -5,6 +5,7 @@ spa_stop_step, where POP scores prune the rest (prune_ratio2).
 """
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import torch
 import tqdm
@@ -13,14 +14,15 @@ from gsplat.rendering import rasterization_importance
 from torch import Tensor
 
 from ..training.splats import prune_trainable_splats_and_optimizers
-from ..training.trainer import TrainConfig, Trainer
+from ..training.trainer import TrainConfig, Trainer, result_ply
 from .effective_rank import effective_rank_regularization
 from .gaussian_spa import GaussianSpa
 
 
 @dataclass
 class CompactConfig(TrainConfig):
-    """Defaults are the paper's compaction setting; give --budget, --total-prune-ratio, or both stage ratios."""
+    """Defaults are the paper's compaction setting; give --budget, --total-prune-ratio, or both stage ratios.
+    Writes the compacted scene to <output>/point_cloud.ply."""
 
     # Number of Gaussians to keep: the budget the paper's levels are named after (256000 for the level 256k)
     budget: int | None = None
@@ -93,6 +95,8 @@ class CompactTrainer(Trainer):
     gaussian_spa: GaussianSpa  # created at spa_start_step
 
     def __init__(self, cfg: CompactConfig) -> None:
+        if Path(cfg.input).resolve() == result_ply(cfg.output).resolve():
+            raise ValueError(f"--input {cfg.input} is the file this run writes; compact into another --output")
         super().__init__(cfg)
         cfg.resolve_pruning_ratios(self.splats.num_splats)
 
@@ -132,6 +136,9 @@ class CompactTrainer(Trainer):
         print(f"{self.splats.num_splats} Gaussians before pruning")
         prune_trainable_splats_and_optimizers(self.splats, self.optimizers, self._pop_scores(), ratio)
         print(f"{self.splats.num_splats} Gaussians after pruning")
+
+    def after_train(self) -> None:
+        self.export_ply()
 
     @torch.no_grad()
     def _pop_scores(self) -> Tensor:

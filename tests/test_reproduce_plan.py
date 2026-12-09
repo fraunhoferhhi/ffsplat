@@ -187,7 +187,7 @@ def test_plan_json_level_stages(tmp_path: Path) -> None:
         "input": f"{lego}/compact/point_cloud.ply", "output": f"{lego}/ft8000",
         "dataset-path": str(data / "nerf_synthetic/lego"), "train-data-factor": "1", "eval-data-factor": "1",
         "max-steps": "8000", "seed": "42", "disable-progress": None, "batch-size": "8", "global-step-offset": "40000",
-        "no-save-ply": None, "no-summary-html": None})  # fmt: skip
+        "no-summary-html": None})  # fmt: skip
 
 
 def test_supplied_ply(tmp_path: Path) -> None:
@@ -226,8 +226,7 @@ def test_partial_rebuild_leaves_out_results_built_from_the_old_input(tmp_path: P
         stage_dir = output.parent if output.suffix else output  # convert writes stage_dir/scene.sog-xt
         (stage_dir / "build").write_text(str(next(builds)))
         if "ffsplat.cli.compact" in cmd:
-            (stage_dir / "ply").mkdir()
-            (stage_dir / "ply/point_cloud_10000.ply").write_bytes(b"element vertex 256000\n")
+            (stage_dir / "point_cloud.ply").write_bytes(b"element vertex 256000\n")
         return 0.0
 
     def fake_eval(dataset_dir: Path, inputs: dict[str, Path], output: Path, log: Path) -> dict[str, dict]:

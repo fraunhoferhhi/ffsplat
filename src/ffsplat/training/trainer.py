@@ -71,12 +71,8 @@ class TrainConfig:
     max_steps: int = 10_000
     # Batch size for training. Learning rates are scaled automatically
     batch_size: int = 1
-    # Steps to evaluate the model; max_steps is always evaluated
+    # Steps after which the test views are evaluated; --max-steps always is
     eval_steps: list[int] = field(default_factory=lambda: [0, 5_000, 10_000])
-    # Whether to save ply file (storage size can be large)
-    save_ply: bool = True
-    # Steps to save the model as ply; max_steps is always saved
-    ply_steps: list[int] = field(default_factory=lambda: [10_000])
 
     # Weight for SSIM loss
     ssim_lambda: float = 0.2
@@ -107,6 +103,11 @@ class TrainConfig:
     viewer: bool = False
     # Port for the viewer server
     port: int = 8080
+
+
+def result_ply(output: str) -> Path:
+    """The ply that `compact` (and `finetune --save-ply`) writes."""
+    return Path(output) / "point_cloud.ply"
 
 
 def create_optimizers(
@@ -143,8 +144,7 @@ class Trainer:
         self.update_seconds = 0.0
 
         self.stats_dir = f"{cfg.output}/stats"
-        self.render_dir = f"{cfg.output}/renders"
-        self.ply_dir = f"{cfg.output}/ply"  # renders/ and ply/ are created when written to
+        self.render_dir = f"{cfg.output}/renders"  # created when written to
         os.makedirs(self.stats_dir, exist_ok=True)
         self.writer = SummaryWriter(log_dir=f"{cfg.output}/tb")
 
@@ -204,14 +204,14 @@ class Trainer:
         """Runs between backward and the optimiser step."""
 
     def after_step(self, completed_step: int) -> None:
-        """Runs after the optimiser step and the ply export, before the evaluation of `completed_step`."""
+        """Runs after the optimiser step, before the evaluation of `completed_step`."""
 
     def eval_extra(self, step: int, gaussians: Gaussians) -> dict[str, Any]:
         """Further entries for the stats JSON of an evaluation."""
         return {}
 
     def after_train(self) -> None:
-        pass
+        """Runs after the last step and its evaluation: writes the result."""
 
     # Training.
 
@@ -260,7 +260,6 @@ class Trainer:
 
         max_steps = cfg.max_steps
         eval_steps = set(cfg.eval_steps) | {max_steps}
-        ply_steps = set(cfg.ply_steps) | {max_steps}
 
         if 0 in eval_steps:
             self.eval(step=0)
@@ -356,9 +355,6 @@ class Trainer:
                 with open(f"{self.stats_dir}/train_step{completed_step:04d}.json", "w") as f:
                     json.dump(stats, f)
 
-            if cfg.save_ply and completed_step in ply_steps:
-                self.export_ply(completed_step)
-
             self.after_step(completed_step)
 
             if completed_step in eval_steps:
@@ -372,9 +368,9 @@ class Trainer:
 
         self.after_train()
 
-    def export_ply(self, step: int) -> None:
+    def export_ply(self) -> None:
+        """Writes the trained Gaussians to <output>/point_cloud.ply (3DGS-INRIA ply)."""
         gaussians = self.splats.as_gaussians()
-        os.makedirs(self.ply_dir, exist_ok=True)
         # gsplat's PLY exporter expects log-scales and logit-opacities.
         export_splats(
             means=gaussians.means.data,
@@ -384,7 +380,7 @@ class Trainer:
             sh0=gaussians.sh.data[:, :1, :],
             shN=gaussians.sh.data[:, 1:, :],
             format="ply",
-            save_to=f"{self.ply_dir}/point_cloud_{step}.ply",
+            save_to=str(result_ply(self.cfg.output)),
         )
 
     def eval_config(self, step: int, prefix: str, *, save_images: bool) -> EvaluationConfig:

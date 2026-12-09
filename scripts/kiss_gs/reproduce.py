@@ -11,7 +11,7 @@ points are selected (`--level '*'` adds the extra lowest level, which is not in 
 Stages (default: all, in this order):
 - reconstruct: gsplat's MCMC trainer (`mcmc.py`) with the paper's settings, one run per (scene, cap); levels that
   share a cap share the run. `--mcmc-ply` uses existing plys instead. OUT/<Dataset>/<Scene>/mcmc-<cap>k/
-- compact: `ffsplat compact` to the level's budget (POP + GaussianSpa, 10k steps). OUT/<Dataset>/<Scene>/<level>/compact/
+- compact: `ffsplat compact` to the level's budget (POP + GaussianSpa, 10k steps). .../<level>/compact/point_cloud.ply
 - convert: `ffsplat convert` of the compacted ply to SOG-XT, without fine-tuning. .../<level>/convert/scene.sog-xt
 - finetune: `ffsplat finetune` of the compacted ply (encoding-aware, 4000 steps). .../<level>/ft<steps>/scene.sog-xt
 - eval: `ffsplat eval` of the three results on the test views; writes eval.json next to each and the tables of the
@@ -236,7 +236,7 @@ def stage_command(stage: Stage, dataset_dir: Path) -> list:
         # global step offset 40000: the means learning rate starts at 0.01 ** (40000 / 4000) = 1e-20 of its initial
         # value, i.e. the means are effectively frozen (as in the paper run)
         return [*module, *common, "--batch-size", str(p["batch_size"]),
-                "--global-step-offset", str(p["global_step_offset"]), "--no-save-ply", "--no-summary-html"]  # fmt: skip
+                "--global-step-offset", str(p["global_step_offset"]), "--no-summary-html"]  # fmt: skip
     prune = ["--budget", str(p["budget"])] if p["prune"] else ["--total-prune-ratio", "0", "--spa-rho", "0"]
     return [*module, *common, "--eval-steps", str(p["steps"]),  # the default also evaluates at steps 0 and 5000
             "--spa-start-step", str(p["spa"][0]), "--spa-stop-step", str(p["spa"][1]),
@@ -337,9 +337,7 @@ def run_level_stage(stage: Stage, level: Level, dataset_dir: Path, log: Path) ->
     def finish() -> dict:
         if stage.stage != "compact":
             return {}
-        ply = next((stage.dir / "ply").glob("point_cloud_*.ply"))
-        (stage.dir / ARTEFACT["compact"]).symlink_to(ply.relative_to(stage.dir))
-        n = ply_vertices(ply)
+        n = ply_vertices(stage.dir / ARTEFACT["compact"])
         if n != level.budget:
             raise RuntimeError(f"{stage.dir}: {n} primitives, budget {level.budget}")
         return {"primitives": n}
