@@ -7,6 +7,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -83,11 +84,11 @@ def test_filters_and_extra_level() -> None:
 
 def test_init_points_and_background() -> None:
     _, jobs = all_jobs()
-    params = {(job.dataset, job.scene, job.cap): reproduce.mcmc_params(job, 30_000, None) for job in jobs}
+    params = {(job.dataset, job.scene, job.cap): reproduce.mcmc_params(job, 30_000, None, 42) for job in jobs}
     lego = [params["SyntheticNeRF", "Lego", cap]["init_points"] for cap in (80_000, 160_000, 320_000, 640_000)]
     assert lego == [80_000, 100_000, 100_000, 100_000]
     extra = reproduce.Reconstruct("SyntheticNeRF", "Lego", 40_000, extra=True)
-    assert reproduce.mcmc_params(extra, 30_000, None)["init_points"] == 40_000
+    assert reproduce.mcmc_params(extra, 30_000, None, 42)["init_points"] == 40_000
     for (dataset, _, _), p in params.items():
         synthetic = dataset == "SyntheticNeRF"
         assert (p["init"], p["background"]) == (("random", "white") if synthetic else ("sfm", "black"))
@@ -100,7 +101,7 @@ def test_init_points_and_background() -> None:
 ])  # fmt: skip
 def test_mcmc_flags_match_launch_script(dataset: str, scene: str, factor: str) -> None:
     job = reproduce.Reconstruct(dataset, scene, 320_000, extra=False)
-    params = reproduce.mcmc_params(job, 30_000, None)
+    params = reproduce.mcmc_params(job, 30_000, None, 42)
     cmd = reproduce.mcmc_command(job, params, Path("/data"), Path("/out/gsplat"), None)
     assert cmd[1].endswith("mcmc.py") and cmd[2] == "mcmc"
     runner, launch = flags(cmd[3:]), flags(LAUNCH[dataset].split()[3:])
@@ -120,14 +121,14 @@ def test_mcmc_flags_match_launch_script(dataset: str, scene: str, factor: str) -
 
 def test_stale_dirs(tmp_path: Path) -> None:
     job = reproduce.Reconstruct("MipNeRF360", "Garden", 320_000, extra=False)
-    params = reproduce.mcmc_params(job, 30_000, None)
+    params = reproduce.mcmc_params(job, 30_000, None, 42)
     stage_dir = job.dir(tmp_path)
     stage_dir.mkdir(parents=True)
     assert reproduce.stale_dirs([(stage_dir, params)]) == []
     (stage_dir / "done.json").write_text(json.dumps({"params": params}))
     assert reproduce.stale_dirs([(stage_dir, params)]) == []
-    assert reproduce.stale_dirs([(stage_dir, reproduce.mcmc_params(job, 600, None))]) == [stage_dir]
-    supplied = reproduce.mcmc_params(job, 30_000, str(tmp_path / "{dataset}/{scene}/{cap}/point_cloud.ply"))
+    assert reproduce.stale_dirs([(stage_dir, reproduce.mcmc_params(job, 600, None, 42))]) == [stage_dir]
+    supplied = reproduce.mcmc_params(job, 30_000, str(tmp_path / "{dataset}/{scene}/{cap}/point_cloud.ply"), 42)
     assert supplied == {"source": str(tmp_path / "MipNeRF360/Garden/320k/point_cloud.ply"), "cap": 320_000}
     assert reproduce.stale_dirs([(stage_dir, supplied)]) == [stage_dir]
 
@@ -188,6 +189,41 @@ def test_plan_json_level_stages(tmp_path: Path) -> None:
         "dataset-path": str(data / "nerf_synthetic/lego"), "train-data-factor": "1", "eval-data-factor": "1",
         "max-steps": "4000", "seed": "42", "no-progress": None, "batch-size": "8", "global-step-offset": "40000",
         "no-summary-html": None})  # fmt: skip
+
+
+def test_seed(tmp_path: Path) -> None:
+    """--seed reaches mcmc.py, compact and finetune, not convert (the format's k-means); 42 changes nothing."""
+    args = ("--scene", "garden", "--level", "3")
+    default = plan(tmp_path, *args)
+    assert plan(tmp_path, *args, "--seed", "42") == default
+    assert "seed" not in default["reconstruct"][0]["params"]
+    assert "--seed" not in shlex.split(default["reconstruct"][0]["command"])
+    seeded = plan(tmp_path, *args, "--seed", "43")
+    reconstruct = seeded["reconstruct"][0]
+    assert reconstruct["params"] == {**default["reconstruct"][0]["params"], "seed": 43}
+    cmd = shlex.split(reconstruct["command"])
+    assert cmd[2:5] == ["--seed", "43", "mcmc"]
+    assert cmd[5:] == shlex.split(default["reconstruct"][0]["command"])[3:]
+    seeds = {x["stage"]: (x["params"]["seed"], flags(shlex.split(x["command"])[3:])["seed"])
+             for x in seeded["levels"][0]["stages"]}  # fmt: skip
+    assert seeds == {"compact": (43, "43"), "convert": (0, "0"), "finetune": (43, "43")}
+    # a finished stage of another seed is not reused
+    job = reproduce.Reconstruct("MipNeRF360", "Garden", 1_280_000, extra=False)
+    stage_dir = job.dir(tmp_path)
+    stage_dir.mkdir(parents=True)
+    (stage_dir / "done.json").write_text(json.dumps({"params": default["reconstruct"][0]["params"]}))
+    assert reproduce.stale_dirs([(stage_dir, reproduce.mcmc_params(job, 30_000, None, 42))]) == []
+    assert reproduce.stale_dirs([(stage_dir, reproduce.mcmc_params(job, 30_000, None, 43))]) == [stage_dir]
+
+
+def test_mcmc_patch_seed(capsys) -> None:
+    calls = []
+    utils = types.SimpleNamespace(set_random_seed=calls.append)  # stands in for gsplat's examples/utils.py
+    mcmc.patch_seed(utils, 43)
+    utils.set_random_seed(42)
+    utils.set_random_seed(43)  # 42 + local_rank 1
+    assert calls == [43, 44]
+    assert "set_random_seed(42) -> 43" in capsys.readouterr().out
 
 
 def test_supplied_ply(tmp_path: Path) -> None:

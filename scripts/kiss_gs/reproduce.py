@@ -1,7 +1,7 @@
 """Re-run the KISS-GS paper experiments (ECCV 2026) on the four datasets.
 
     python scripts/kiss_gs/reproduce.py --data-root DATA --output OUT [--dataset P ..] [--scene P ..] [--level P ..]
-        [--stage S ..] [--mcmc-ply TEMPLATE] [--dry-run] [--gsplat-examples DIR]
+        [--stage S ..] [--mcmc-ply TEMPLATE] [--seed 42] [--dry-run] [--gsplat-examples DIR]
 
 Scenes are read from DATA/{360_v2, tandt_db/tandt, tandt_db/db, nerf_synthetic}/<scene> (lower-case scene names).
 Filters are case-insensitive glob patterns on the names of the paper's tables (`MipNeRF360`, `Garden`); levels are
@@ -17,6 +17,7 @@ Stages (default: all, in this order):
 - eval: `ffsplat eval` of the three results on the test views; writes eval.json next to each and the tables of the
   last `ffsplat eval` to .../<level>/eval_metrics.{json,csv}.
 Every run ends by writing OUT/results.csv (all evaluated results under OUT, next to the paper's numbers).
+`--seed` sets the random seed of reconstruct, compact and finetune (the paper's: 42).
 
 Resume: a stage dir with `done.json` whose `params` equal the planned ones is skipped if it was built from the present
 result of its input stage, else rerun (e.g. convert and finetune after a rerun compact; when not run, it is neither
@@ -160,12 +161,12 @@ def reconstruct_jobs(level_jobs: list) -> list[Reconstruct]:
     return list(jobs.values())
 
 
-def mcmc_params(job: Reconstruct, steps: int, mcmc_ply: str | None) -> dict:
+def mcmc_params(job: Reconstruct, steps: int, mcmc_ply: str | None, seed: int) -> dict:
     if mcmc_ply:
         source = mcmc_ply.format(dataset=job.dataset, scene=job.scene, cap=f"{job.cap // 1000}k")
         return {"source": str(Path(source).resolve()), "cap": job.cap}
     synthetic = job.dataset == SYNTHETIC
-    return {
+    params = {
         "steps": steps,
         "cap": job.cap,
         "data_factor": train_factor(job.dataset, job.scene),
@@ -175,13 +176,17 @@ def mcmc_params(job: Reconstruct, steps: int, mcmc_ply: str | None) -> dict:
         "opacity_reg": DATASETS[job.dataset].opacity_reg,
         "background": "white" if synthetic else "black",
     }
+    if seed != mcmc.SEED:  # recorded only when not gsplat's fixed 42, so that runs of the paper's seed stay current
+        params["seed"] = seed
+    return params
 
 
 def mcmc_command(job: Reconstruct, params: dict, data_root: Path, result_dir: Path, examples: Path | None) -> list:
     """gsplat's `simple_trainer.py mcmc`: its defaults plus the paper's flags (launch script; 30k steps, seed 42)."""
     steps = str(params["steps"])
     cmd = [
-        sys.executable, str(HERE / "mcmc.py"), *(["--gsplat-examples", str(examples)] if examples else []), "mcmc",
+        sys.executable, str(HERE / "mcmc.py"), *(["--gsplat-examples", str(examples)] if examples else []),
+        *(["--seed", str(params["seed"])] if "seed" in params else []), "mcmc",
         "--no-normalize-world-space",
         "--data-dir", str(scene_dir(data_root, job.dataset, job.scene)),
         "--data-factor", str(params["data_factor"]),
@@ -203,7 +208,7 @@ def mcmc_command(job: Reconstruct, params: dict, data_root: Path, result_dir: Pa
     return cmd
 
 
-def level_stages(out: Path, dataset: str, scene: str, level: Level) -> list[Stage]:
+def level_stages(out: Path, dataset: str, scene: str, level: Level, seed: int) -> list[Stage]:
     """compact, convert and finetune of one level job; convert and finetune both start from the compacted ply."""
     base = out / dataset / scene / level.name
     mcmc_dir = Reconstruct(dataset, scene, level.cap, level.point is None).dir(out)
@@ -213,12 +218,13 @@ def level_stages(out: Path, dataset: str, scene: str, level: Level) -> list[Stag
         "prune": level.name != "max",  # max: the MCMC result trained for the same steps, nothing removed
         "steps": COMPACT_STEPS,
         "spa": [200, 5000],  # GaussianSpa start; its end, 2nd pruning, end of the erank loss
-        "train_factor": factor, "eval_factor": test_factor, "seed": 42,
+        "train_factor": factor, "eval_factor": test_factor, "seed": seed,
     }  # fmt: skip
     finetune = {"steps": FINETUNE_STEPS, "batch_size": 8, "global_step_offset": 40_000,
-                "train_factor": factor, "eval_factor": test_factor, "seed": 42}  # fmt: skip
+                "train_factor": factor, "eval_factor": test_factor, "seed": seed}  # fmt: skip
     return [
         Stage("compact", base / "compact", compact, mcmc_dir),
+        # seed of the k-means of the format, not of the experiment
         Stage("convert", base / "convert", {"format": "SOG-XT", "seed": 0}, base / "compact"),
         Stage("finetune", base / "ft4000", finetune, base / "compact"),
     ]
@@ -438,6 +444,7 @@ def main() -> None:
     ap.add_argument("--level", nargs="+", help="budget (256k, max) or paper point (1-7); default: the paper points")
     ap.add_argument("--stage", nargs="+", default=STAGES, choices=STAGES, help="stages to run; default: all")
     ap.add_argument("--mcmc-ply", help="use these plys instead of training, e.g. 'DIR/{dataset}/{scene}/{cap}/x.ply'")
+    ap.add_argument("--seed", type=int, default=mcmc.SEED, help="seed of reconstruct, compact, finetune; default: 42")
     ap.add_argument("--dry-run", action="store_true", help="write plan.json and check the inputs only")
     ap.add_argument("--gsplat-examples", type=Path, help="gsplat's examples dir at the installed gsplat's commit")
     args = ap.parse_args()
@@ -450,8 +457,8 @@ def main() -> None:
         sys.exit("missing scene dirs:\n  " + "\n  ".join(missing))
     train = "reconstruct" in args.stage and bool(jobs) and not args.dry_run and not args.mcmc_ply
     examples = mcmc.examples_dir(args.gsplat_examples) if train else args.gsplat_examples
-    params = [mcmc_params(job, MCMC_STEPS, args.mcmc_ply) for job in jobs]
-    stages = [level_stages(out, d, s, level) for d, s, level in level_jobs]
+    params = [mcmc_params(job, MCMC_STEPS, args.mcmc_ply, args.seed) for job in jobs]
+    stages = [level_stages(out, d, s, level, args.seed) for d, s, level in level_jobs]
 
     out.mkdir(parents=True, exist_ok=True)
     plan = {

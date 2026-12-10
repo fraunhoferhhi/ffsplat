@@ -203,6 +203,7 @@ $R --scene Garden --level 256k    # one scene and level: MCMC with 1280k, compac
 $R --dataset TanksAndTemples      # one dataset, the seven paper points
 $R                                # everything: 21 scenes x 7 levels, 95 MCMC runs
 $R --dry-run                      # only write OUT/plan.json, the command lines of all jobs
+$R --dataset DeepBlending --seed 43 --output OUT-seed43    # another seed (default: 42, the paper's), in its own folder
 $R --scene Garden --mcmc-ply 'MCMC/{dataset}/{scene}/{cap}/point_cloud.ply'    # your own MCMC plys
 ```
 
@@ -320,7 +321,7 @@ re-runs at `256k`:
   scene differ by as much, and only the encoding is deterministic for a given seed.
 - **Now and then a scene comes out lower.** Train was 0.2 to 0.3 dB below the paper in our runs.
 - **Deep Blending varies the most.** Two runs of Drjohnson or Playroom can be up to 1 dB apart, so compare means over
-  several runs there.
+  several runs there (`--seed`).
 - **Fine-tuning leaves the positions almost where they are.** `--global-step-offset 40000` continues the positions'
   learning-rate schedule after the 40,000 steps of reconstruction and compaction, where it has decayed to 1e-20 of its
   start value (0.01^(40000/4000)). The paper ran it this way and the runner keeps it; offset 0 gave +0.02 dB at equal
