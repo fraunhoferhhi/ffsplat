@@ -302,10 +302,10 @@ and the cameras in `sparse/`.
 **Large photos need a downscale factor.** Training works on images of roughly 1000 to 1600 px on the long side. For
 larger ones, pass a factor to every training step (`--data-factor` in step 1, `--train-data-factor` in steps 2 and
 4); the paper uses 4 for photos of about 5000 x 3300 px. Steps 2 and 4 stop and ask for the factor if your photos
-are larger than 1600 px and you gave none. Step 1 does not: without a factor it trains at full size. For a factor of 4, put quarter-size copies of the photos
-into `images_4/` in your scene folder before step 1. If they are JPEGs, step 1 writes PNGs to `images_4_png/`, so the
-folder has to be writable. Evaluation ignores the factor: it uses a long side of 1600 px, or less if your photos are
-smaller.
+are larger than 1600 px and you gave none. Step 1 is gsplat's trainer, and its default is 4, so always give it
+`--data-factor`, with 1 for full size. For a factor of 4, put quarter-size copies of the photos into `images_4/` in
+your scene folder before step 1. If they are JPEGs, step 1 writes PNGs to `images_4_png/`, so the folder has to be
+writable. Evaluation ignores the factor: it uses a long side of 1600 px, or less if your photos are smaller.
 
 **Few photos?** Every 8th photo is held out as a test view, so an eighth of your photos never reaches the scene.
 `--test-every N` holds out every Nth photo instead: with `--test-every 30`, a set of 60 photos keeps 2 for testing
