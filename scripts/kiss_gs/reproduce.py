@@ -1,7 +1,7 @@
 """Re-run the KISS-GS paper experiments (ECCV 2026) on the four datasets.
 
     python scripts/kiss_gs/reproduce.py --data-root DATA --output OUT [--dataset P ..] [--scene P ..] [--level P ..]
-        [--stage S ..] [--mcmc-ply TEMPLATE] [--ft-steps 4000] [--dry-run] [--gsplat-examples DIR]
+        [--stage S ..] [--mcmc-ply TEMPLATE] [--dry-run] [--gsplat-examples DIR]
 
 Scenes are read from DATA/{360_v2, tandt_db/tandt, tandt_db/db, nerf_synthetic}/<scene> (lower-case scene names).
 Filters are case-insensitive glob patterns on the names of the paper's tables (`MipNeRF360`, `Garden`); levels are
@@ -13,7 +13,7 @@ Stages (default: all, in this order):
   share a cap share the run. `--mcmc-ply` uses existing plys instead. OUT/<Dataset>/<Scene>/mcmc-<cap>k/
 - compact: `ffsplat compact` to the level's budget (POP + GaussianSpa, 10k steps). .../<level>/compact/point_cloud.ply
 - convert: `ffsplat convert` of the compacted ply to SOG-XT, without fine-tuning. .../<level>/convert/scene.sog-xt
-- finetune: `ffsplat finetune` of the compacted ply (encoding-aware, 4000 steps). .../<level>/ft<steps>/scene.sog-xt
+- finetune: `ffsplat finetune` of the compacted ply (encoding-aware, 4000 steps). .../<level>/ft4000/scene.sog-xt
 - eval: `ffsplat eval` of the three results on the test views; writes eval.json next to each and the tables of the
   last `ffsplat eval` to .../<level>/eval_metrics.{json,csv}.
 Every run ends by writing OUT/results.csv (all evaluated results under OUT, next to the paper's numbers).
@@ -48,6 +48,7 @@ PAPER_CSV = HERE / "paper_metrics.csv"
 STAGES = ["reconstruct", "compact", "convert", "finetune", "eval"]
 MCMC_STEPS = 30_000
 COMPACT_STEPS = 10_000
+FINETUNE_STEPS = 4_000
 ARTEFACT = {"compact": "point_cloud.ply", "convert": "scene.sog-xt", "finetune": "scene.sog-xt"}
 
 
@@ -202,7 +203,7 @@ def mcmc_command(job: Reconstruct, params: dict, data_root: Path, result_dir: Pa
     return cmd
 
 
-def level_stages(out: Path, dataset: str, scene: str, level: Level, ft_steps: int) -> list[Stage]:
+def level_stages(out: Path, dataset: str, scene: str, level: Level) -> list[Stage]:
     """compact, convert and finetune of one level job; convert and finetune both start from the compacted ply."""
     base = out / dataset / scene / level.name
     mcmc_dir = Reconstruct(dataset, scene, level.cap, level.point is None).dir(out)
@@ -214,12 +215,12 @@ def level_stages(out: Path, dataset: str, scene: str, level: Level, ft_steps: in
         "spa": [200, 5000],  # GaussianSpa start; its end, 2nd pruning, end of the erank loss
         "train_factor": factor, "eval_factor": test_factor, "seed": 42,
     }  # fmt: skip
-    finetune = {"steps": ft_steps, "batch_size": 8, "global_step_offset": 40_000,
+    finetune = {"steps": FINETUNE_STEPS, "batch_size": 8, "global_step_offset": 40_000,
                 "train_factor": factor, "eval_factor": test_factor, "seed": 42}  # fmt: skip
     return [
         Stage("compact", base / "compact", compact, mcmc_dir),
         Stage("convert", base / "convert", {"format": "SOG-XT", "seed": 0}, base / "compact"),
-        Stage("finetune", base / f"ft{ft_steps}", finetune, base / "compact"),
+        Stage("finetune", base / "ft4000", finetune, base / "compact"),
     ]
 
 
@@ -437,7 +438,6 @@ def main() -> None:
     ap.add_argument("--level", nargs="+", help="budget (256k, max) or paper point (1-7); default: the paper points")
     ap.add_argument("--stage", nargs="+", default=STAGES, choices=STAGES, help="stages to run; default: all")
     ap.add_argument("--mcmc-ply", help="use these plys instead of training, e.g. 'DIR/{dataset}/{scene}/{cap}/x.ply'")
-    ap.add_argument("--ft-steps", type=int, default=4000, choices=[4000, 8000], help="8000: the follow-up setting")
     ap.add_argument("--dry-run", action="store_true", help="write plan.json and check the inputs only")
     ap.add_argument("--gsplat-examples", type=Path, help="gsplat's examples dir at the installed gsplat's commit")
     args = ap.parse_args()
@@ -451,7 +451,7 @@ def main() -> None:
     train = "reconstruct" in args.stage and bool(jobs) and not args.dry_run and not args.mcmc_ply
     examples = mcmc.examples_dir(args.gsplat_examples) if train else args.gsplat_examples
     params = [mcmc_params(job, MCMC_STEPS, args.mcmc_ply) for job in jobs]
-    stages = [level_stages(out, d, s, level, args.ft_steps) for d, s, level in level_jobs]
+    stages = [level_stages(out, d, s, level) for d, s, level in level_jobs]
 
     out.mkdir(parents=True, exist_ok=True)
     plan = {

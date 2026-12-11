@@ -203,7 +203,6 @@ $R --scene Garden --level 256k    # one scene and level: MCMC with 1280k, compac
 $R --dataset TanksAndTemples      # one dataset, the seven paper points
 $R                                # everything: 21 scenes x 7 levels, 95 MCMC runs
 $R --dry-run                      # only write OUT/plan.json, the command lines of all jobs
-$R --scene Garden --ft-steps 8000 # fine-tune twice as long as the paper: adds ft8000/ next to ft4000/
 $R --scene Garden --mcmc-ply 'MCMC/{dataset}/{scene}/{cap}/point_cloud.ply'    # your own MCMC plys
 ```
 
@@ -334,8 +333,3 @@ Where the differences come from:
   bytes on Garden.
 - **Sizes:** SOG-XT scenes are 3.4 kB below the paper's, like the published ones, and compacted plys 4.8 % (236
   instead of 248 bytes per primitive).
-
-**Fine-tuning longer than the paper.** The paper fine-tunes for 4,000 steps, and that is the default here. Twice as
-long takes twice the time and helps some scenes: in single runs, Garden gained 0.12 dB at 256k and 0.16 dB at 1024k
-with files 0.5 % smaller, and Truck at 64k gained nothing (+0.01 dB). `--ft-steps 8000` adds the longer run as
-`ft8000` next to `ft4000` and reuses the stages before it; by hand it is `ffsplat finetune --max-steps 8000`.

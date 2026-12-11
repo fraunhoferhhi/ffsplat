@@ -146,7 +146,7 @@ def plan(tmp_path: Path, *args: str) -> dict:
 
 
 def test_plan_json_level_stages(tmp_path: Path) -> None:
-    p = plan(tmp_path, "--scene", "garden", "lego", "--level", "3", "max", "--ft-steps", "8000")
+    p = plan(tmp_path, "--scene", "garden", "lego", "--level", "3", "max")
     out, data = tmp_path / "out", tmp_path / "data"
     assert [Path(r["dir"]).relative_to(out).as_posix() for r in p["reconstruct"]] == [
         "MipNeRF360/Garden/mcmc-1280k", "MipNeRF360/Garden/mcmc-3000k", "SyntheticNeRF/Lego/mcmc-320k",
@@ -160,7 +160,7 @@ def test_plan_json_level_stages(tmp_path: Path) -> None:
         assert stages == [
             ("compact", f"{base}/compact"),
             ("convert", f"{base}/convert"),
-            ("finetune", f"{base}/ft8000"),
+            ("finetune", f"{base}/ft4000"),
         ]
 
     def command(scene: str, level: str, stage: int) -> tuple[list[str], dict]:
@@ -184,9 +184,9 @@ def test_plan_json_level_stages(tmp_path: Path) -> None:
         "input-format": "3DGS-INRIA.ply", "output-format": "SOG-XT", "seed": "0", "quiet": None})  # fmt: skip
     lego = out / "SyntheticNeRF/Lego/64k"
     assert command("Lego", "64k", 2) == (["ffsplat.cli.finetune"], {
-        "input": f"{lego}/compact/point_cloud.ply", "output": f"{lego}/ft8000",
+        "input": f"{lego}/compact/point_cloud.ply", "output": f"{lego}/ft4000",
         "dataset-path": str(data / "nerf_synthetic/lego"), "train-data-factor": "1", "eval-data-factor": "1",
-        "max-steps": "8000", "seed": "42", "no-progress": None, "batch-size": "8", "global-step-offset": "40000",
+        "max-steps": "4000", "seed": "42", "no-progress": None, "batch-size": "8", "global-step-offset": "40000",
         "no-summary-html": None})  # fmt: skip
 
 
@@ -217,8 +217,9 @@ def test_run_stage_skips_finished_and_reruns_failed(tmp_path: Path) -> None:
 
 
 def test_partial_rebuild_leaves_out_results_built_from_the_old_input(tmp_path: Path, monkeypatch) -> None:
-    """With ft4000 and ft8000 present, compact is rebuilt: the stages built from the old compacted ply are neither
-    evaluated nor reported until they are rebuilt. The subprocesses are faked; psnr = the number of the build."""
+    """A missing stage is rebuilt from the present input; when compact is rebuilt, the stages built from the old
+    compacted ply are neither evaluated nor reported until they are rebuilt. The subprocesses are faked; psnr = the
+    number of the build."""
     builds = itertools.count(1)
 
     def fake_run(cmd: list, log: Path) -> float:
@@ -249,14 +250,15 @@ def test_partial_rebuild_leaves_out_results_built_from_the_old_input(tmp_path: P
             return {r["stage"]: float(r["psnr"]) for r in csv.DictReader(f)}
 
     assert main() == {"compact": 1, "convert": 2, "ft4000": 3}
-    assert main("--ft-steps", "8000") == {"compact": 1, "convert": 2, "ft4000": 3, "ft8000": 4}
+    assert main() == {"compact": 1, "convert": 2, "ft4000": 3}  # all current: nothing rerun
+    shutil.rmtree(level / "ft4000")
+    assert main() == {"compact": 1, "convert": 2, "ft4000": 4}  # only the missing stage, from the same compact
     shutil.copytree(out, tmp_path / "copy", symlinks=True)  # a copied tree stays current (file times change)
-    assert reproduce.current(tmp_path / "copy/MipNeRF360/Garden/256k/ft8000")
+    assert reproduce.current(tmp_path / "copy/MipNeRF360/Garden/256k/ft4000")
     shutil.rmtree(level / "compact")
     assert main("--stage", "compact") == {}  # not evaluated yet, and the old rows are gone
     assert main("--stage", "eval") == {"compact": 5}
     assert main() == {"compact": 5, "convert": 6, "ft4000": 7}
-    assert main("--ft-steps", "8000") == {"compact": 5, "convert": 6, "ft4000": 7, "ft8000": 8}
 
 
 def test_mcmc_finds_the_data_dir() -> None:
