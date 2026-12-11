@@ -14,6 +14,7 @@ from ..coding.scene_decoder import CONTAINER_INPUT_FORMATS, decode_gaussians
 from ..models.gaussians import Gaussians
 from ..render.viewer import CameraState, Viewer
 from ..storage import SceneContainer, ingest_container
+from .format_discovery import INPUT_FORMAT_HELP
 from .input_format_infer import resolve_input_format
 
 
@@ -83,7 +84,7 @@ def main() -> None:
         "--input-format",
         type=str,
         default=None,
-        help="Input format",
+        help=INPUT_FORMAT_HELP,
     )
     parser.add_argument("--port", type=int, default=8080, help="Port for the viewer server (default: 8080)")
     parser.add_argument("--verbose", action="store_true", help="Enable verbose output")

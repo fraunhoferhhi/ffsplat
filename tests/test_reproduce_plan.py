@@ -7,6 +7,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -83,11 +84,11 @@ def test_filters_and_extra_level() -> None:
 
 def test_init_points_and_background() -> None:
     _, jobs = all_jobs()
-    params = {(job.dataset, job.scene, job.cap): reproduce.mcmc_params(job, 30_000, None) for job in jobs}
+    params = {(job.dataset, job.scene, job.cap): reproduce.mcmc_params(job, 30_000, None, 42) for job in jobs}
     lego = [params["SyntheticNeRF", "Lego", cap]["init_points"] for cap in (80_000, 160_000, 320_000, 640_000)]
     assert lego == [80_000, 100_000, 100_000, 100_000]
     extra = reproduce.Reconstruct("SyntheticNeRF", "Lego", 40_000, extra=True)
-    assert reproduce.mcmc_params(extra, 30_000, None)["init_points"] == 40_000
+    assert reproduce.mcmc_params(extra, 30_000, None, 42)["init_points"] == 40_000
     for (dataset, _, _), p in params.items():
         synthetic = dataset == "SyntheticNeRF"
         assert (p["init"], p["background"]) == (("random", "white") if synthetic else ("sfm", "black"))
@@ -100,7 +101,7 @@ def test_init_points_and_background() -> None:
 ])  # fmt: skip
 def test_mcmc_flags_match_launch_script(dataset: str, scene: str, factor: str) -> None:
     job = reproduce.Reconstruct(dataset, scene, 320_000, extra=False)
-    params = reproduce.mcmc_params(job, 30_000, None)
+    params = reproduce.mcmc_params(job, 30_000, None, 42)
     cmd = reproduce.mcmc_command(job, params, Path("/data"), Path("/out/gsplat"), None)
     assert cmd[1].endswith("mcmc.py") and cmd[2] == "mcmc"
     runner, launch = flags(cmd[3:]), flags(LAUNCH[dataset].split()[3:])
@@ -120,14 +121,14 @@ def test_mcmc_flags_match_launch_script(dataset: str, scene: str, factor: str) -
 
 def test_stale_dirs(tmp_path: Path) -> None:
     job = reproduce.Reconstruct("MipNeRF360", "Garden", 320_000, extra=False)
-    params = reproduce.mcmc_params(job, 30_000, None)
+    params = reproduce.mcmc_params(job, 30_000, None, 42)
     stage_dir = job.dir(tmp_path)
     stage_dir.mkdir(parents=True)
     assert reproduce.stale_dirs([(stage_dir, params)]) == []
     (stage_dir / "done.json").write_text(json.dumps({"params": params}))
     assert reproduce.stale_dirs([(stage_dir, params)]) == []
-    assert reproduce.stale_dirs([(stage_dir, reproduce.mcmc_params(job, 600, None))]) == [stage_dir]
-    supplied = reproduce.mcmc_params(job, 30_000, str(tmp_path / "{dataset}/{scene}/{cap}/point_cloud.ply"))
+    assert reproduce.stale_dirs([(stage_dir, reproduce.mcmc_params(job, 600, None, 42))]) == [stage_dir]
+    supplied = reproduce.mcmc_params(job, 30_000, str(tmp_path / "{dataset}/{scene}/{cap}/point_cloud.ply"), 42)
     assert supplied == {"source": str(tmp_path / "MipNeRF360/Garden/320k/point_cloud.ply"), "cap": 320_000}
     assert reproduce.stale_dirs([(stage_dir, supplied)]) == [stage_dir]
 
@@ -136,7 +137,7 @@ def runner(tmp_path: Path, *args: str) -> None:
     for d in ("360_v2/garden", "nerf_synthetic/lego"):
         (tmp_path / "data" / d).mkdir(parents=True, exist_ok=True)
     cmd = [sys.executable, str(reproduce.HERE / "reproduce.py"), "--data-root", str(tmp_path / "data"),
-           "--out", str(tmp_path / "out"), *args]  # fmt: skip
+           "--output", str(tmp_path / "out"), *args]  # fmt: skip
     subprocess.run(cmd, check=True, capture_output=True)  # noqa: S603
 
 
@@ -146,7 +147,7 @@ def plan(tmp_path: Path, *args: str) -> dict:
 
 
 def test_plan_json_level_stages(tmp_path: Path) -> None:
-    p = plan(tmp_path, "--scene", "garden", "lego", "--level", "3", "max", "--ft-steps", "8000")
+    p = plan(tmp_path, "--scene", "garden", "lego", "--level", "3", "max")
     out, data = tmp_path / "out", tmp_path / "data"
     assert [Path(r["dir"]).relative_to(out).as_posix() for r in p["reconstruct"]] == [
         "MipNeRF360/Garden/mcmc-1280k", "MipNeRF360/Garden/mcmc-3000k", "SyntheticNeRF/Lego/mcmc-320k",
@@ -160,7 +161,7 @@ def test_plan_json_level_stages(tmp_path: Path) -> None:
         assert stages == [
             ("compact", f"{base}/compact"),
             ("convert", f"{base}/convert"),
-            ("finetune", f"{base}/ft8000"),
+            ("finetune", f"{base}/ft4000"),
         ]
 
     def command(scene: str, level: str, stage: int) -> tuple[list[str], dict]:
@@ -170,7 +171,7 @@ def test_plan_json_level_stages(tmp_path: Path) -> None:
 
     garden, mcmc_dir = out / "MipNeRF360/Garden", out / "MipNeRF360/Garden/mcmc-1280k"
     common = {"dataset-path": str(data / "360_v2/garden"), "train-data-factor": "4", "eval-data-factor": "-1",
-              "seed": "42", "disable-progress": None}  # fmt: skip
+              "seed": "42", "no-progress": None}  # fmt: skip
     schedule = {"max-steps": "10000", "eval-steps": "10000", "spa-start-step": "200", "spa-stop-step": "5000",
                 "erank-stop-step": "5000"}  # fmt: skip
     assert command("Garden", "256k", 0) == (["ffsplat.cli.compact"], {
@@ -184,10 +185,45 @@ def test_plan_json_level_stages(tmp_path: Path) -> None:
         "input-format": "3DGS-INRIA.ply", "output-format": "SOG-XT", "seed": "0", "quiet": None})  # fmt: skip
     lego = out / "SyntheticNeRF/Lego/64k"
     assert command("Lego", "64k", 2) == (["ffsplat.cli.finetune"], {
-        "input": f"{lego}/compact/point_cloud.ply", "output": f"{lego}/ft8000",
+        "input": f"{lego}/compact/point_cloud.ply", "output": f"{lego}/ft4000",
         "dataset-path": str(data / "nerf_synthetic/lego"), "train-data-factor": "1", "eval-data-factor": "1",
-        "max-steps": "8000", "seed": "42", "disable-progress": None, "batch-size": "8", "global-step-offset": "40000",
-        "no-save-ply": None, "no-report-html": None})  # fmt: skip
+        "max-steps": "4000", "seed": "42", "no-progress": None, "batch-size": "8", "global-step-offset": "40000",
+        "no-summary-html": None})  # fmt: skip
+
+
+def test_seed(tmp_path: Path) -> None:
+    """--seed reaches mcmc.py, compact and finetune, not convert (the format's k-means); 42 changes nothing."""
+    args = ("--scene", "garden", "--level", "3")
+    default = plan(tmp_path, *args)
+    assert plan(tmp_path, *args, "--seed", "42") == default
+    assert "seed" not in default["reconstruct"][0]["params"]
+    assert "--seed" not in shlex.split(default["reconstruct"][0]["command"])
+    seeded = plan(tmp_path, *args, "--seed", "43")
+    reconstruct = seeded["reconstruct"][0]
+    assert reconstruct["params"] == {**default["reconstruct"][0]["params"], "seed": 43}
+    cmd = shlex.split(reconstruct["command"])
+    assert cmd[2:5] == ["--seed", "43", "mcmc"]
+    assert cmd[5:] == shlex.split(default["reconstruct"][0]["command"])[3:]
+    seeds = {x["stage"]: (x["params"]["seed"], flags(shlex.split(x["command"])[3:])["seed"])
+             for x in seeded["levels"][0]["stages"]}  # fmt: skip
+    assert seeds == {"compact": (43, "43"), "convert": (0, "0"), "finetune": (43, "43")}
+    # a finished stage of another seed is not reused
+    job = reproduce.Reconstruct("MipNeRF360", "Garden", 1_280_000, extra=False)
+    stage_dir = job.dir(tmp_path)
+    stage_dir.mkdir(parents=True)
+    (stage_dir / "done.json").write_text(json.dumps({"params": default["reconstruct"][0]["params"]}))
+    assert reproduce.stale_dirs([(stage_dir, reproduce.mcmc_params(job, 30_000, None, 42))]) == []
+    assert reproduce.stale_dirs([(stage_dir, reproduce.mcmc_params(job, 30_000, None, 43))]) == [stage_dir]
+
+
+def test_mcmc_patch_seed(capsys) -> None:
+    calls = []
+    utils = types.SimpleNamespace(set_random_seed=calls.append)  # stands in for gsplat's examples/utils.py
+    mcmc.patch_seed(utils, 43)
+    utils.set_random_seed(42)
+    utils.set_random_seed(43)  # 42 + local_rank 1
+    assert calls == [43, 44]
+    assert "set_random_seed(42) -> 43" in capsys.readouterr().out
 
 
 def test_supplied_ply(tmp_path: Path) -> None:
@@ -198,7 +234,7 @@ def test_supplied_ply(tmp_path: Path) -> None:
                                  "params": {"source": str(tmp_path / "Garden-320k.ply"), "cap": 320_000}}]  # fmt: skip
     # the supplied ply is linked also when reconstruct is not among the stages
     (tmp_path / "Garden-320k.ply").write_bytes(b"ply\nformat binary_little_endian 1.0\nelement vertex 7\nend_header\n")
-    runner(tmp_path, *args, "--stages", "eval")
+    runner(tmp_path, *args, "--stage", "eval")
     assert (mcmc_dir / "point_cloud.ply").resolve() == tmp_path / "Garden-320k.ply"
     assert json.loads((mcmc_dir / "done.json").read_text())["metrics"] == {"primitives": 7}
 
@@ -217,8 +253,9 @@ def test_run_stage_skips_finished_and_reruns_failed(tmp_path: Path) -> None:
 
 
 def test_partial_rebuild_leaves_out_results_built_from_the_old_input(tmp_path: Path, monkeypatch) -> None:
-    """With ft4000 and ft8000 present, compact is rebuilt: the stages built from the old compacted ply are neither
-    evaluated nor reported until they are rebuilt. The subprocesses are faked; psnr = the number of the build."""
+    """A missing stage is rebuilt from the present input; when compact is rebuilt, the stages built from the old
+    compacted ply are neither evaluated nor reported until they are rebuilt. The subprocesses are faked; psnr = the
+    number of the build."""
     builds = itertools.count(1)
 
     def fake_run(cmd: list, log: Path) -> float:
@@ -226,11 +263,11 @@ def test_partial_rebuild_leaves_out_results_built_from_the_old_input(tmp_path: P
         stage_dir = output.parent if output.suffix else output  # convert writes stage_dir/scene.sog-xt
         (stage_dir / "build").write_text(str(next(builds)))
         if "ffsplat.cli.compact" in cmd:
-            (stage_dir / "ply").mkdir()
-            (stage_dir / "ply/point_cloud_10000.ply").write_bytes(b"element vertex 256000\n")
+            (stage_dir / "point_cloud.ply").write_bytes(b"element vertex 256000\n")
         return 0.0
 
-    def fake_eval(dataset_dir: Path, inputs: dict[str, Path], output: Path, log: Path) -> dict[str, dict]:
+    def fake_eval(dataset_dir: Path, factor: int, inputs: dict[str, Path], output: Path, log: Path) -> dict[str, dict]:
+        assert factor == -1  # Garden: longest side 1600 px, as in compact and finetune
         return {name: {"psnr": float((path.parent / "build").read_text()), "ssim": 0, "lpips": 0, "size_bytes": 0,
                        "primitives": 256_000} for name, path in inputs.items()}  # fmt: skip
 
@@ -241,7 +278,7 @@ def test_partial_rebuild_leaves_out_results_built_from_the_old_input(tmp_path: P
     out, level = tmp_path / "out", tmp_path / "out/MipNeRF360/Garden/256k"
 
     def main(*args: str) -> dict:
-        monkeypatch.setattr(sys, "argv", ["reproduce.py", "--data-root", str(tmp_path / "data"), "--out", str(out),
+        monkeypatch.setattr(sys, "argv", ["reproduce.py", "--data-root", str(tmp_path / "data"), "--output", str(out),
                                           "--scene", "garden", "--level", "256k", "--mcmc-ply",
                                           str(tmp_path / "mcmc.ply"), *args])  # fmt: skip
         reproduce.main()
@@ -249,14 +286,22 @@ def test_partial_rebuild_leaves_out_results_built_from_the_old_input(tmp_path: P
             return {r["stage"]: float(r["psnr"]) for r in csv.DictReader(f)}
 
     assert main() == {"compact": 1, "convert": 2, "ft4000": 3}
-    assert main("--ft-steps", "8000") == {"compact": 1, "convert": 2, "ft4000": 3, "ft8000": 4}
+    assert main() == {"compact": 1, "convert": 2, "ft4000": 3}  # all current: nothing rerun
+    shutil.rmtree(level / "ft4000")
+    assert main() == {"compact": 1, "convert": 2, "ft4000": 4}  # only the missing stage, from the same compact
     shutil.copytree(out, tmp_path / "copy", symlinks=True)  # a copied tree stays current (file times change)
-    assert reproduce.current(tmp_path / "copy/MipNeRF360/Garden/256k/ft8000")
+    assert reproduce.current(tmp_path / "copy/MipNeRF360/Garden/256k/ft4000")
     shutil.rmtree(level / "compact")
-    assert main("--stages", "compact") == {}  # not evaluated yet, and the old rows are gone
-    assert main("--stages", "eval") == {"compact": 5}
+    assert main("--stage", "compact") == {}  # not evaluated yet, and the old rows are gone
+    assert main("--stage", "eval") == {"compact": 5}
     assert main() == {"compact": 5, "convert": 6, "ft4000": 7}
-    assert main("--ft-steps", "8000") == {"compact": 5, "convert": 6, "ft4000": 7, "ft8000": 8}
+
+
+def test_mcmc_finds_the_data_dir() -> None:
+    for args in (["--data-dir", "/d"], ["--data-dir=/d"], ["--data_dir", "/d"]):
+        assert mcmc.trainer_data_dir(["mcmc", "--data-factor", "4", *args]) == Path("/d")
+    with pytest.raises(SystemExit):
+        mcmc.trainer_data_dir(["mcmc", "--data-factor", "4"])
 
 
 def test_examples_dir_refuses_other_commit(tmp_path: Path) -> None:
@@ -281,7 +326,7 @@ def test_finetune_and_compact_defaults_are_the_paper_setting() -> None:
     from ffsplat.training.trainer import TrainConfig
 
     ft, cp = FinetuneConfig(), CompactConfig()
-    shared = {"test_every": 8, "ssim_lambda": 0.2, "antialiased": False, "random_bkgd": False, "means_lr": 1.6e-4,
+    shared = {"test_every": 8, "ssim_lambda": 0.2, "random_bkgd": False, "means_lr": 1.6e-4,
               "scales_lr": 5e-3, "opacities_lr": 5e-2, "quats_lr": 1e-3, "sh0_lr": 2.5e-3, "shN_lr": 2.5e-3 / 20}  # fmt: skip
     for cfg in (ft, cp):
         assert {k: getattr(cfg, k) for k in shared} == shared

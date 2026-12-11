@@ -103,19 +103,16 @@ class AblationConfig:
     k_values: Sequence[int]
     quantizers: Sequence[str]
     init_modes: Sequence[str]
+    input_format: str = "3DGS-INRIA.ply"
     base_format: str = DEFAULT_BASE_FORMAT
     renderer_label: str = "ablation"
     measure_lpips: bool = True
     measure_dreamsim: bool = False
-    ssim_mode: str = "torchmetrics"
     quiet: bool = False
+    eval_data_factor: int = -1
+    test_every: int = 8
     early_stop_drop: float = 2.0
-    split: str = "val"
     eval_device: str = "cuda"
-    eval_down_sample_factor: int = 1
-    eval_max_images: int = -1
-    baseline_dirname: str = "baseline"
-    summary_name: str = "SUMMARY.jsonl"
     report_level: str = "stats"
 
 
@@ -435,7 +432,7 @@ def _configure_attribute_codebook_hq(
         )
 
     if attribute == "means_byte_split":
-        raise ValueError("means_byte_split is not supported for base format 'SOG-codebook-hq'")
+        raise ValueError("--attributes means_byte_split is not supported for --output-format SOG-codebook-hq")
 
     return _configure_attribute_codebook(
         config,
@@ -497,7 +494,7 @@ def get_profile_descriptor(base_format: str) -> ProfileDescriptor:
     try:
         return PROFILE_DESCRIPTORS[base_format]
     except KeyError as exc:  # pragma: no cover - defensive guardrail
-        raise ValueError(f"Unknown base format '{base_format}'") from exc
+        raise ValueError(f"No codebook profile for the format '{base_format}'") from exc
 
 
 ATTRIBUTE_CHOICES = tuple(
@@ -782,15 +779,17 @@ def run_codebook_ablation(config: AblationConfig) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     profile = get_profile_descriptor(config.base_format)
-    LOGGER.info("[ffsplat] Using base format %s", profile.format_name)
+    LOGGER.info("[ffsplat] Varying the codebooks of %s", profile.format_name)
     profile_attributes = set(profile.attribute_choices)
     invalid_attributes = [attribute for attribute in config.attributes if attribute not in profile_attributes]
     if invalid_attributes:
-        raise ValueError(f"Attributes {invalid_attributes} are not supported by base format '{config.base_format}'")
+        raise ValueError(f"Attributes {invalid_attributes} are not supported by the format '{config.base_format}'")
 
     oom_recoveries = 0
 
-    dataset = load_dataset(config.dataset_path, quiet=config.quiet)
+    dataset = load_dataset(
+        config.dataset_path, quiet=config.quiet, factor=config.eval_data_factor, test_every=config.test_every
+    )
     evaluation_options = EvaluationConfig(
         device=config.eval_device,
         compute_lpips=config.measure_lpips,
@@ -804,7 +803,7 @@ def run_codebook_ablation(config: AblationConfig) -> None:
 
     baseline_gaussians = decode_gaussians(
         config.model_path,
-        "3DGS-INRIA.ply",
+        config.input_format,
         verbose=not config.quiet,
     ).to("cuda")
     baseline_run = evaluate_gaussians(gaussians=baseline_gaussians, dataset=dataset, config=evaluation_options)
@@ -816,11 +815,11 @@ def run_codebook_ablation(config: AblationConfig) -> None:
         "dreamsim": baseline_run.mean_metrics.get("dreamsim"),
     }
 
-    baseline_dir = output_dir / config.baseline_dirname
+    baseline_dir = output_dir / "baseline"
     _write_json(baseline_dir / "metrics.json", baseline_metrics)
 
     scene_id = _determine_scene_id(config.dataset_path)
-    summary_path = output_dir / config.summary_name
+    summary_path = output_dir / "SUMMARY.jsonl"
     with summary_path.open("w", encoding="utf-8") as summary_file:
         summary_file.write(
             json.dumps({

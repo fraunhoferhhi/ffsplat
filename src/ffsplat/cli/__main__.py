@@ -28,6 +28,8 @@ import os
 import sys
 from textwrap import dedent
 
+from ..errors import UsageError
+
 # In pipeline order, then the tools for format experiments.
 COMMANDS = {
     "compact": ("ffsplat.cli.compact", "Prune a trained scene to a primitive budget."),
@@ -42,7 +44,6 @@ COMMANDS = {
     "ablate-format": ("ffsplat.cli.ablate_format", "Ablation ladder or leave-one-out of a format."),
     "ablate-codebook": ("ffsplat.cli.ablate_codebook", "Lower the codebook size of one attribute at a time."),
     "analyze": ("ffsplat.cli.analyze_field_swaps", "Swap single attributes for their encoded versions."),
-    "view-comparisons": ("ffsplat.cli.view_comparisons", "Render crops of test views for LaTeX figures."),
 }
 
 
@@ -55,6 +56,8 @@ def _usage() -> str:
         "",
         "Options",
         "-------",
+        "  -h, --help                   Show this help and exit.",
+        "  -V, --version                Show the version of ffsplat and exit.",
         "  --torch-cpp-log-level LEVEL  Set TORCH_CPP_LOG_LEVEL for PyTorch C++ logs (default: ERROR).",
         "",
         "Commands",
@@ -153,8 +156,12 @@ def main() -> None:
         print(f"ffsplat: internal error: '{module_name}' has no 'main' function", file=sys.stderr)
         sys.exit(1)
 
-    # Delegate execution.
-    module.main()
+    # Delegate execution. Errors the user fixes print one line, as argparse does, instead of a traceback.
+    try:
+        module.main()
+    except UsageError as error:
+        print(f"ffsplat {cmd}: error: {error}", file=sys.stderr)
+        sys.exit(2)
 
 
 if __name__ == "__main__":  # pragma: no cover - executed when run as a module

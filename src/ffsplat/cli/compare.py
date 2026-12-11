@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import time
+from argparse import ArgumentParser
 from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -14,8 +15,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
-
-from jsonargparse import ArgumentParser
 
 from ..cli.benchmark import (
     RUN_ID_TIMESTAMP_FORMAT,
@@ -46,7 +45,7 @@ from ..cli.convert import (
     _maybe_run_dataset_evaluation,
     _validate_input,
 )
-from ..cli.format_discovery import discover_output_formats
+from ..cli.format_discovery import INPUT_FORMAT_HELP, OUTPUT_FORMAT_HELP, check_output_format, discover_output_formats
 from ..cli.metrics import format_metric_label, get_metric_spec
 from ..cli.pretty import (
     FG_GRAY,
@@ -64,6 +63,7 @@ from ..reports.html import write_compare_summary_html, write_html_report
 from ..reports.timings import build_timing_groups, build_timing_rows, write_compare_timing_csv
 from ..utils.device import default_device
 from ..utils.units import bytes_to_megabytes
+from .dataset_args import GPU_DEVICE_HELP, add_dataset_args
 from .input_format_infer import resolve_input_format
 
 JSON_INDENT = 2
@@ -103,7 +103,7 @@ def _get_enabled_metrics(cfg: CompareConfig) -> list[str]:
     for metric in TABLE_METRICS:
         if metric == "lpips" and cfg.no_lpips:
             continue
-        if metric == "dreamsim" and cfg.no_dreamsim:
+        if metric == "dreamsim" and not cfg.dreamsim:
             continue
         enabled.append(metric)
     return enabled
@@ -117,6 +117,7 @@ class CompareConfig:
     output_formats: list[str]
     dataset_path: Path | None = None
     eval_data_factor: int = -1
+    test_every: int = 8
     report_html: Path | None = None
     device: str = field(default_factory=default_device)
     reference_format: str | None = None
@@ -124,7 +125,7 @@ class CompareConfig:
     export_3dgszip_csv: Path | None = None
     submethod: str | None = None
     no_lpips: bool = False
-    no_dreamsim: bool = False
+    dreamsim: bool = False
     no_progress: bool = False
     quiet: bool = False
     keep_going: bool = False
@@ -135,18 +136,6 @@ class CompareConfig:
 class FormatEntry:
     format_name: str
     output_dir: Path
-
-
-def _normalize_output_formats(values: Sequence[str] | None) -> list[str]:
-    if not values:
-        return []
-    parsed: list[str] = []
-    for entry in values:
-        for item in entry.split(","):
-            normalized = item.strip()
-            if normalized:
-                parsed.append(normalized)
-    return parsed
 
 
 def _plan_format_dirs(root: Path, formats: list[str]) -> list[FormatEntry]:
@@ -663,7 +652,11 @@ def run_compare(cfg: CompareConfig) -> None:
     baseline_run: EvaluationRun | None = None
     if cfg.dataset_path is not None:
         dataset = load_dataset(
-            cfg.dataset_path, quiet=cfg.quiet, factor=cfg.eval_data_factor, disable_progress=cfg.no_progress
+            cfg.dataset_path,
+            quiet=cfg.quiet,
+            factor=cfg.eval_data_factor,
+            test_every=cfg.test_every,
+            disable_progress=cfg.no_progress,
         )
         baseline = BaselineMetrics(size_bytes=input_size_bytes)
         if not cfg.quiet:
@@ -811,7 +804,7 @@ def run_compare(cfg: CompareConfig) -> None:
                         "device": cfg.device,
                         "verbose": cfg.verbose,
                         "no_lpips": cfg.no_lpips,
-                        "no_dreamsim": cfg.no_dreamsim,
+                        "dreamsim": cfg.dreamsim,
                         "quiet": True,
                     },
                 )(),
@@ -872,7 +865,7 @@ def _build_parser() -> ArgumentParser:
         description="Compare a single scene across multiple output configurations",
     )
     parser.add_argument("--input", type=Path, required=True, help="Input scene file or directory")
-    parser.add_argument("--input-format", type=str, default=None, help="Input scene format")
+    parser.add_argument("--input-format", type=str, default=None, help=INPUT_FORMAT_HELP)
     parser.add_argument("--output", type=Path, required=True, help="Root directory for comparison outputs")
     parser.add_argument(
         "--no-run-dir",
@@ -883,7 +876,7 @@ def _build_parser() -> ArgumentParser:
     formats_group.add_argument(
         "--output-format",
         action="append",
-        help="Desired output formats (repeatable, comma-separated values allowed)",
+        help=f"Output format to compare; repeat the option for each one: {OUTPUT_FORMAT_HELP}",
     )
     formats_group.add_argument(
         "--all-output-formats",
@@ -895,23 +888,19 @@ def _build_parser() -> ArgumentParser:
         type=str,
         help="Compute Δ-metrics relative to this output format (must be one of the output formats).",
     )
-    parser.add_argument(
-        "--dataset-path", type=Path, required=True, help="Dataset directory used for evaluation metrics"
-    )
-    parser.add_argument(
-        "--eval-data-factor",
-        type=int,
-        default=-1,
-        help=(
-            "COLMAP downsample factor. -1 enables auto-resize to max side=1600px; "
-            "values >1 use images_<factor> (created from images/ if missing)."
-        ),
-    )
+    add_dataset_args(parser)
     parser.add_argument("--report-html", type=Path, help="Directory for HTML report outputs")
     parser.add_argument("--no-lpips", action="store_true", help="Skip LPIPS metric during evaluation")
-    parser.add_argument("--no-dreamsim", action="store_true", help="Skip DreamSim metric during evaluation")
+    parser.add_argument("--dreamsim", action="store_true", help="Also compute DreamSim (slow, downloads weights).")
     parser.add_argument("--no-progress", action="store_true", help="Disable tqdm progress bars during dataset loading")
-    parser.add_argument("--quiet", action="store_true", help="Suppress the CLI table output")
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help=(
+            "Hide the run directory line, the progress table, the failure summary and the dataset reader's messages "
+            "(the results are still written to --output)."
+        ),
+    )
     parser.add_argument("--keep-going", action="store_true", help="Continue despite format failures")
     parser.add_argument(
         "--export-3dgszip-csv",
@@ -929,8 +918,8 @@ def _build_parser() -> ArgumentParser:
     parser.add_argument(
         "--device",
         type=str,
-        default=default_device(),
-        help="Device for encoding and evaluation (default: cuda if torch finds a GPU, else cpu); rendering for --dataset-path needs cuda",
+        default="cuda",
+        help=GPU_DEVICE_HELP,
     )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging")
     return parser
@@ -950,9 +939,9 @@ def main() -> None:
     if cfg.all_output_formats:
         output_formats = discover_output_formats()
     else:
-        output_formats = _normalize_output_formats(cfg.output_format)
-    if not output_formats:
-        parser.error("No output formats were discovered")
+        output_formats = cfg.output_format
+        for output_format in output_formats:
+            check_output_format(parser, output_format)
     reference_format = cfg.reference
     if reference_format and reference_format not in output_formats:
         parser.error("--reference must be one of the requested output formats")
@@ -971,9 +960,10 @@ def main() -> None:
         submethod=cfg.submethod,
         dataset_path=cfg.dataset_path,
         eval_data_factor=cfg.eval_data_factor,
+        test_every=cfg.test_every,
         report_html=cfg.report_html,
         no_lpips=cfg.no_lpips,
-        no_dreamsim=cfg.no_dreamsim,
+        dreamsim=cfg.dreamsim,
         no_progress=cfg.no_progress,
         quiet=cfg.quiet,
         keep_going=cfg.keep_going,

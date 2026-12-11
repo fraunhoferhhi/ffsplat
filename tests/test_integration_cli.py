@@ -221,8 +221,8 @@ def test_cli_eval_and_compare_on_rendered_dataset(
 
     args = [
         "--input", str(chair_ply), "--output", str(tmp_path / "compare"), "--no-run-dir",
-        "--output-format", "3DGS-INRIA.ply,SOG-XT", "--dataset-path", str(chair_dataset), "--eval-data-factor", "1",
-        "--no-lpips", "--no-dreamsim", "--quiet",
+        "--output-format", "3DGS-INRIA.ply", "--output-format", "SOG-XT", "--dataset-path", str(chair_dataset), "--eval-data-factor", "1",
+        "--no-lpips", "--quiet",
     ]  # fmt: skip
     _invoke_cli(compare_cli.main, args, monkeypatch, prog="ffsplat compare")
     payload = json.loads((tmp_path / "compare" / "compare_metrics.json").read_text(encoding="utf-8"))

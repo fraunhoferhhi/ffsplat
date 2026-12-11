@@ -16,14 +16,14 @@ pytestmark = [pytest.mark.gpu, pytest.mark.slow]  # 15 s
 
 def test_compact_then_finetune(tmp_path: Path, chair_ply: Path, chair_dataset: Path) -> None:
     data: dict[str, Any] = {"dataset_path": str(chair_dataset), "train_data_factor": 1, "eval_data_factor": 1}
-    data["disable_progress"] = True
+    data["progress"] = False
     cfg = CompactConfig(input=str(chair_ply), output=str(tmp_path / "cp"), max_steps=12, budget=4000, **data)
     cfg.spa_start_step, cfg.spa_stop_step, cfg.spa_interval, cfg.erank_stop_step = 2, 8, 2, 8
     compact = CompactTrainer(cfg)
     compact.train()
     assert compact.splats.num_splats == 4000
 
-    ply = tmp_path / "cp" / "ply" / "point_cloud_12.ply"
+    ply = tmp_path / "cp" / "point_cloud.ply"
     finetune = FinetuneTrainer(FinetuneConfig(input=str(ply), output=str(tmp_path / "ft"), max_steps=6, **data))
     finetune.train()
     before, after = (

@@ -66,11 +66,12 @@ class AblationConfig:
     output_root: Path
     manifest_path: Path | None
     eval_data_factor: int
+    test_every: int
     device: str
     compute_lpips: bool
     compute_dreamsim: bool
-    csv_path: Path | None
     quiet: bool = False
+    verbose: bool = False
 
 
 def _timestamp_id() -> str:
@@ -234,7 +235,7 @@ def run_format_ablation(cfg: AblationConfig) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
 
     manifest = _load_manifest(cfg.manifest_path)
-    csv_path = cfg.csv_path or (run_dir / "ablation.csv")
+    csv_path = run_dir / "ablation.csv"
 
     console_out = sys.stdout
     redirect_cm = None
@@ -251,10 +252,12 @@ def run_format_ablation(cfg: AblationConfig) -> None:
         baseline_gaussians = decode_gaussians(
             cfg.input_path,
             cfg.input_format,
-            verbose=False,
+            verbose=cfg.verbose,
         ).to(cfg.device)
 
-        dataset = load_dataset(cfg.dataset_path, quiet=cfg.quiet, factor=cfg.eval_data_factor)
+        dataset = load_dataset(
+            cfg.dataset_path, quiet=cfg.quiet, factor=cfg.eval_data_factor, test_every=cfg.test_every
+        )
         eval_cfg = EvaluationConfig(
             device=cfg.device,
             compute_lpips=cfg.compute_lpips,
@@ -350,7 +353,7 @@ def run_format_ablation(cfg: AblationConfig) -> None:
             encoded_scene = encode_gaussians_to_memory(
                 gaussians=baseline_gaussians,
                 encoding_params=encoding_params,
-                verbose=False,
+                verbose=cfg.verbose,
                 report="stats",
                 report_output_path=container_dir,
             )
@@ -364,7 +367,7 @@ def run_format_ablation(cfg: AblationConfig) -> None:
             compressed_gaussians = decode_gaussians(
                 encoded_scene.container,
                 "smurfx",
-                verbose=False,
+                verbose=cfg.verbose,
             ).to(cfg.device)
             decode_seconds = time.perf_counter() - decode_start
 

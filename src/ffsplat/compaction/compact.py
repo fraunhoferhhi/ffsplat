@@ -5,6 +5,7 @@ spa_stop_step, where POP scores prune the rest (prune_ratio2).
 """
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import torch
 import tqdm
@@ -12,15 +13,17 @@ import tyro
 from gsplat.rendering import rasterization_importance
 from torch import Tensor
 
+from ..errors import UsageError
 from ..training.splats import prune_trainable_splats_and_optimizers
-from ..training.trainer import TrainConfig, Trainer
+from ..training.trainer import TrainConfig, Trainer, result_ply
 from .effective_rank import effective_rank_regularization
 from .gaussian_spa import GaussianSpa
 
 
 @dataclass
 class CompactConfig(TrainConfig):
-    """Defaults are the paper's compaction setting; give --budget, --total-prune-ratio, or both stage ratios."""
+    """Defaults are the paper's compaction setting; give --budget, --total-prune-ratio, or both stage ratios.
+    Writes the compacted scene to <output>/point_cloud.ply."""
 
     # Number of Gaussians to keep: the budget the paper's levels are named after (256000 for the level 256k)
     budget: int | None = None
@@ -48,17 +51,10 @@ class CompactConfig(TrainConfig):
     erank_weight: float = 0.01
 
     def validate(self) -> None:
-        has_stage_ratios = self.prune_ratio1 is not None or self.prune_ratio2 is not None
-        has_total_ratio = self.total_prune_ratio is not None
-        has_budget = self.budget is not None
-
-        if has_stage_ratios:
-            if self.prune_ratio1 is None or self.prune_ratio2 is None:
-                raise ValueError("Specify both prune_ratio1 and prune_ratio2.")
-            if has_total_ratio or has_budget:
-                raise ValueError("Specify either both prune ratios, total_prune_ratio, or budget.")
-        elif has_total_ratio == has_budget:
-            raise ValueError("Specify either both prune ratios, total_prune_ratio, or budget.")
+        stage_ratios = (self.prune_ratio1, self.prune_ratio2)
+        given = (self.budget is not None, self.total_prune_ratio is not None, stage_ratios != (None, None))
+        if sum(given) != 1 or (given[2] and None in stage_ratios):
+            raise UsageError("Give one of --budget, --total-prune-ratio, or both --prune-ratio1 and --prune-ratio2.")
 
     def resolve_pruning_ratios(self, num_input_gaussians: int) -> None:
         self.validate()
@@ -66,15 +62,15 @@ class CompactConfig(TrainConfig):
             self._set_ratios_for_total_prune_ratio(self.total_prune_ratio)
         elif self.budget is not None:
             if self.budget > num_input_gaussians:
-                raise ValueError(f"budget {self.budget} exceeds the input ({num_input_gaussians})")
+                raise UsageError(f"--budget {self.budget} exceeds the {num_input_gaussians} Gaussians of --input")
             self._set_ratios_for_total_prune_ratio(1.0 - self.budget / num_input_gaussians)
         prune_ratio1, prune_ratio2 = self.pruning_ratios()
         if prune_ratio2 > 0 and self.spa_stop_step >= self.max_steps:
             after_first = num_input_gaussians - round(prune_ratio1 * num_input_gaussians)
-            raise ValueError(
-                f"the second pruning stage runs at spa_stop_step {self.spa_stop_step}, but max_steps "
+            raise UsageError(
+                f"the second pruning stage runs at --spa-stop-step {self.spa_stop_step}, but --max-steps "
                 f"is {self.max_steps}: {num_input_gaussians} Gaussians would end at {after_first} instead of "
-                f"{after_first - round(prune_ratio2 * after_first)}; raise max_steps or lower spa_stop_step"
+                f"{after_first - round(prune_ratio2 * after_first)}; raise --max-steps or lower --spa-stop-step"
             )
 
     def pruning_ratios(self) -> tuple[float, float]:
@@ -93,6 +89,9 @@ class CompactTrainer(Trainer):
     gaussian_spa: GaussianSpa  # created at spa_start_step
 
     def __init__(self, cfg: CompactConfig) -> None:
+        cfg.validate()  # before the dataset and the scene load
+        if Path(cfg.input).resolve() == result_ply(cfg.output).resolve():
+            raise UsageError(f"--input {cfg.input} is the file this run writes; compact into another --output")
         super().__init__(cfg)
         cfg.resolve_pruning_ratios(self.splats.num_splats)
 
@@ -133,6 +132,9 @@ class CompactTrainer(Trainer):
         prune_trainable_splats_and_optimizers(self.splats, self.optimizers, self._pop_scores(), ratio)
         print(f"{self.splats.num_splats} Gaussians after pruning")
 
+    def after_train(self) -> None:
+        self.export_ply()
+
     @torch.no_grad()
     def _pop_scores(self) -> Tensor:
         """POP importance per Gaussian, summed over the training views."""
@@ -143,7 +145,7 @@ class CompactTrainer(Trainer):
             background += 1.0
 
         data = self.train_images.data  # tensors or, for images of several sizes, lists of tensors
-        for i in tqdm.trange(self.train_images.num_images, desc="Score Gaussians", disable=self.cfg.disable_progress):
+        for i in tqdm.trange(self.train_images.num_images, desc="Score Gaussians", disable=not self.cfg.progress):
             height, width = data["image"][i].shape[:2]
             scores, _ = rasterization_importance(
                 means=splats.means,

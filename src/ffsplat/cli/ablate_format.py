@@ -7,18 +7,22 @@ import logging
 from pathlib import Path
 
 from ..experiments.format_ablation import AblationConfig, run_format_ablation
-from ..utils.device import default_device
+from .dataset_args import GPU_DEVICE_HELP, add_dataset_args
+from .format_discovery import INPUT_FORMAT_HELP
 from .input_format_infer import resolve_input_format
 
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run an ablation ladder for a format configuration.")
     parser.add_argument("--input", type=Path, required=True, help="Input scene file (e.g. 3DGS-INRIA .ply).")
-    parser.add_argument("--input-format", type=str, default=None, help="Input format (default: inferred from --input).")
+    parser.add_argument("--input-format", type=str, default=None, help=INPUT_FORMAT_HELP)
     parser.add_argument(
-        "--dataset-path", type=Path, required=True, help="Dataset directory used for evaluation metrics."
+        "--output",
+        type=Path,
+        required=True,
+        help="Root folder: each run writes run_<id>/ with ablation.csv and variants/<step>/ into it.",
     )
-    parser.add_argument("--output", type=Path, required=True, help="Root output directory for ablation artifacts.")
+    add_dataset_args(parser)
     parser.add_argument(
         "--manifest",
         type=Path,
@@ -29,31 +33,23 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
-        "--eval-data-factor",
-        type=int,
-        default=-1,
-        help="COLMAP downsample factor. -1 enables auto-resize to max side=1600px (default: -1).",
-    )
-    parser.add_argument(
         "--device",
         type=str,
-        default=default_device(),
-        help="Device for encoding and evaluation (default: cuda if torch finds a GPU, else cpu); rendering needs cuda",
+        default="cuda",
+        help=GPU_DEVICE_HELP,
     )
     parser.add_argument("--no-lpips", action="store_true", help="Skip LPIPS metric during evaluation.")
     parser.add_argument("--dreamsim", action="store_true", help="Also compute DreamSim (slow, downloads weights).")
     parser.add_argument(
-        "--csv-path",
-        type=Path,
-        default=None,
-        help="Where to write the summary CSV (default: <output>/ablation.csv).",
+        "--quiet",
+        action="store_true",
+        help=(
+            "Hide the run directory line, the progress table, the step log and the dataset reader's messages "
+            "(the results are still written to --output)."
+        ),
     )
-    parser.add_argument("--quiet", action="store_true", help="Reduce dataset loading noise.")
     parser.add_argument(
-        "--log-level",
-        default="INFO",
-        choices=("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"),
-        help="Logging verbosity.",
+        "--verbose", action="store_true", help="Also print what each operation of the encoding and decoding does."
     )
     return parser
 
@@ -65,7 +61,7 @@ def main(argv: list[str] | None = None) -> None:
     if input_format is None:
         parser.error("--input-format is required when it cannot be inferred from --input.")
 
-    logging.basicConfig(level=getattr(logging, args.log_level.upper(), logging.INFO))
+    logging.basicConfig(level=logging.WARNING if args.quiet else logging.INFO)
 
     cfg = AblationConfig(
         input_path=args.input,
@@ -74,11 +70,12 @@ def main(argv: list[str] | None = None) -> None:
         output_root=args.output,
         manifest_path=args.manifest,
         eval_data_factor=int(args.eval_data_factor),
+        test_every=args.test_every,
         device=args.device,
         compute_lpips=not bool(args.no_lpips),
         compute_dreamsim=bool(args.dreamsim),
-        csv_path=args.csv_path,
         quiet=bool(args.quiet),
+        verbose=bool(args.verbose),
     )
     run_format_ablation(cfg)
 

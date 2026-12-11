@@ -7,14 +7,13 @@ import os
 import re
 import sys
 import time
+from argparse import ArgumentParser
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from itertools import pairwise, product
 from pathlib import Path
 from typing import Any
-
-from jsonargparse import ArgumentParser
 
 from ..cli.benchmark import (
     TABLE_METRICS,
@@ -46,8 +45,8 @@ from ..cli.pretty import FG_GRAY, color_enabled, format_float, format_ratio, for
 from ..coding.scene_encoder import EncodingParams
 from ..reports.evaluation import load_dataset
 from ..reports.html import write_compare_summary_html, write_html_report
-from ..utils.device import default_device
-from .format_discovery import OUTPUT_FORMAT_HELP, check_output_format
+from .dataset_args import GPU_DEVICE_HELP, add_dataset_args
+from .format_discovery import INPUT_FORMAT_HELP, OUTPUT_FORMAT_HELP, check_output_format
 from .input_format_infer import resolve_input_format
 
 JSON_INDENT = 2
@@ -63,11 +62,12 @@ class SweepConfig:
     no_run_dir: bool
     dataset_path: Path
     eval_data_factor: int
+    test_every: int
     report_html: Path | None
     export_3dgszip_csv: Path | None
     submethod: str | None
     no_lpips: bool
-    no_dreamsim: bool
+    dreamsim: bool
     no_progress: bool
     quiet: bool
     keep_going: bool
@@ -97,7 +97,7 @@ def _get_enabled_metrics(cfg: SweepConfig) -> list[str]:
     for metric in TABLE_METRICS:
         if metric == "lpips" and cfg.no_lpips:
             continue
-        if metric == "dreamsim" and cfg.no_dreamsim:
+        if metric == "dreamsim" and not cfg.dreamsim:
             continue
         enabled.append(metric)
     return enabled
@@ -115,28 +115,9 @@ def _format_sweep_value_any(value: int | float | str) -> str:
     return str(value)
 
 
-def _normalize_sweep_input_fields(values: list[str] | None) -> list[str] | None:
-    if not values:
-        return None
-    flattened: list[str] = []
-    for entry in values:
-        for item in entry.split(","):
-            normalized = item.strip()
-            if normalized:
-                flattened.append(normalized)
-    return flattened or None
-
-
-def _normalize_sweep_values(values: list[str]) -> list[int | float | str]:
-    flattened: list[str] = []
-    for entry in values:
-        for item in entry.split(","):
-            normalized = item.strip()
-            if normalized:
-                flattened.append(normalized)
-
+def _parse_sweep_values(values: list[str]) -> list[int | float | str]:
     parsed: list[int | float | str] = []
-    for token in flattened:
+    for token in values:
         with suppress(ValueError):
             parsed.append(int(token))
             continue
@@ -513,7 +494,11 @@ def run_sweep(cfg: SweepConfig) -> None:
         print(style(loaded_note, fg=FG_GRAY, dim=True, enabled=use_color), file=console_out)
 
     dataset = load_dataset(
-        cfg.dataset_path, quiet=cfg.quiet, factor=cfg.eval_data_factor, disable_progress=cfg.no_progress
+        cfg.dataset_path,
+        quiet=cfg.quiet,
+        factor=cfg.eval_data_factor,
+        test_every=cfg.test_every,
+        disable_progress=cfg.no_progress,
     )
     baseline = BaselineMetrics(size_bytes=input_size_bytes)
     enabled_metrics = _get_enabled_metrics(cfg)
@@ -656,7 +641,7 @@ def run_sweep(cfg: SweepConfig) -> None:
                             "device": cfg.device,
                             "verbose": cfg.verbose,
                             "no_lpips": cfg.no_lpips,
-                            "no_dreamsim": cfg.no_dreamsim,
+                            "dreamsim": cfg.dreamsim,
                             "quiet": True,
                         },
                     )(),
@@ -752,9 +737,13 @@ def run_sweep(cfg: SweepConfig) -> None:
 def _build_parser() -> ArgumentParser:
     parser = ArgumentParser(
         description="Sweep a single output configuration over one or more parameters.",
+        epilog=(
+            "Several swept parameters give every combination. Example: --output-format SOG-XT "
+            "--transform cluster --key cluster_divisor --values 4 8 16"
+        ),
     )
     parser.add_argument("--input", type=Path, required=True, help="Input scene file or directory")
-    parser.add_argument("--input-format", type=str, default=None, help="Input scene format")
+    parser.add_argument("--input-format", type=str, default=None, help=INPUT_FORMAT_HELP)
     parser.add_argument("--output", type=Path, required=True, help="Root directory for sweep outputs")
     parser.add_argument(
         "--no-run-dir",
@@ -767,23 +756,19 @@ def _build_parser() -> ArgumentParser:
         required=True,
         help=f"Base output format to sweep: {OUTPUT_FORMAT_HELP}",
     )
-    parser.add_argument(
-        "--dataset-path", type=Path, required=True, help="Dataset directory used for evaluation metrics"
-    )
-    parser.add_argument(
-        "--eval-data-factor",
-        type=int,
-        default=-1,
-        help=(
-            "COLMAP downsample factor. -1 enables auto-resize to max side=1600px; "
-            "values >1 use images_<factor> (created from images/ if missing)."
-        ),
-    )
+    add_dataset_args(parser)
     parser.add_argument("--report-html", type=Path, help="Directory for HTML report outputs")
     parser.add_argument("--no-lpips", action="store_true", help="Skip LPIPS metric during evaluation")
-    parser.add_argument("--no-dreamsim", action="store_true", help="Skip DreamSim metric during evaluation")
+    parser.add_argument("--dreamsim", action="store_true", help="Also compute DreamSim (slow, downloads weights).")
     parser.add_argument("--no-progress", action="store_true", help="Disable tqdm progress bars during dataset loading")
-    parser.add_argument("--quiet", action="store_true", help="Suppress the CLI table output")
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help=(
+            "Hide the run directory line, the progress table, the failure summary and the dataset reader's messages "
+            "(the results are still written to --output)."
+        ),
+    )
     parser.add_argument("--keep-going", action="store_true", help="Continue despite sweep failures")
     parser.add_argument(
         "--export-3dgszip-csv",
@@ -801,41 +786,40 @@ def _build_parser() -> ArgumentParser:
     parser.add_argument(
         "--device",
         type=str,
-        default=default_device(),
-        help="Device for encoding and evaluation (default: cuda if torch finds a GPU, else cpu); rendering needs cuda",
+        default="cuda",
+        help=GPU_DEVICE_HELP,
     )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging")
     parser.add_argument(
-        "--sweep-transform",
+        "--transform",
         action="append",
         required=True,
-        help="Transform name to modify (repeat; order must match --sweep-key/--sweep-values).",
+        help="Name of the transform whose parameter is swept, as in the format YAML (once per swept parameter).",
     )
     parser.add_argument(
-        "--sweep-key",
+        "--key",
         action="append",
         required=True,
         help=(
-            "Dotted key path inside the transform params to set (repeat; order must match --sweep-transform). "
-            "Supports list indices as `.0` or `[0]` (e.g. `candidates[0].coding_params.method`)."
+            "Dotted path of the parameter inside the transform (once per swept parameter). "
+            "List indices as .0 or [0], e.g. candidates[0].coding_params.method."
         ),
     )
     parser.add_argument(
-        "--sweep-input-fields",
-        nargs="*",
-        action="append",
-        help=(
-            "Optional subset of input fields to target (repeat; order must match --sweep-transform). "
-            "Matches against op.input_fields (list) or op.input_fields.from_fields_with_prefix (string). "
-            "Accepts multiple values and/or comma-separated entries."
-        ),
-    )
-    parser.add_argument(
-        "--sweep-values",
+        "--values",
         nargs="+",
         action="append",
         required=True,
-        help="Sweep values to try (repeat; order must match --sweep-transform; accepts comma-separated entries).",
+        help="Values to try, separated by spaces (once per swept parameter).",
+    )
+    parser.add_argument(
+        "--input-fields",
+        nargs="*",
+        action="append",
+        help=(
+            "Only change the transform in operations on these input fields, separated by spaces (once per swept "
+            "parameter, empty for all). Matched against input_fields or from_fields_with_prefix of the operation."
+        ),
     )
     return parser
 
@@ -854,22 +838,22 @@ def main() -> None:
         parser.error("--input-format is required when it cannot be inferred from --input.")
     if args.export_3dgszip_csv is not None and not args.submethod:
         parser.error("--submethod is required when --export-3dgszip-csv is set")
-    sweep_input_fields = args.sweep_input_fields
-    if sweep_input_fields is None:
-        sweep_input_fields = [[] for _ in args.sweep_transform]
+    input_fields = args.input_fields or [[] for _ in args.transform]
+    if not len(args.transform) == len(args.key) == len(args.values) == len(input_fields):
+        parser.error("give --transform, --key, --values (and --input-fields, if used) once per swept parameter")
 
     sweeps = [
         SweepAxis(
             transform=transform,
             dotted_key=key,
-            input_fields=_normalize_sweep_input_fields(fields),
-            values=_normalize_sweep_values(values),
+            input_fields=fields or None,
+            values=_parse_sweep_values(values),
         )
         for transform, key, fields, values in zip(
-            args.sweep_transform,
-            args.sweep_key,
-            sweep_input_fields,
-            args.sweep_values,
+            args.transform,
+            args.key,
+            input_fields,
+            args.values,
             strict=True,
         )
     ]
@@ -882,11 +866,12 @@ def main() -> None:
         no_run_dir=args.no_run_dir,
         dataset_path=args.dataset_path,
         eval_data_factor=args.eval_data_factor,
+        test_every=args.test_every,
         report_html=args.report_html,
         export_3dgszip_csv=args.export_3dgszip_csv,
         submethod=args.submethod,
         no_lpips=args.no_lpips,
-        no_dreamsim=args.no_dreamsim,
+        dreamsim=args.dreamsim,
         no_progress=args.no_progress,
         quiet=args.quiet,
         keep_going=args.keep_going,

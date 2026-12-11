@@ -30,7 +30,7 @@ def test_paper_metrics_cover_the_tables() -> None:
 
 
 def test_collect_and_write_results(tmp_path: Path) -> None:
-    for stage, psnr in (("compact", 26.0), ("ft4000", 25.9), ("ft8000", 26.1)):
+    for stage, psnr in (("compact", 26.0), ("ft4000", 25.9), ("other", 26.1)):  # other: a dir the paper lacks
         d = tmp_path / "MipNeRF360/Garden/256k" / stage
         d.mkdir(parents=True)
         (d / "done.json").write_text(json.dumps({"seconds": 12.34, "input": None, "finished": 1.0}))
@@ -41,7 +41,7 @@ def test_collect_and_write_results(tmp_path: Path) -> None:
     assert [(r["level"], r["paper_point"], r["alias"], r["stage"], r["seconds"]) for r in rows] == [
         ("256k", 3, "M", "compact", 12.3),
         ("256k", 3, "M", "ft4000", 12.3),
-        ("256k", 3, "M", "ft8000", 12.3),
+        ("256k", 3, "M", "other", 12.3),
     ]
     reproduce.write_results(rows, tmp_path / "results.csv")
     with (tmp_path / "results.csv").open() as f:
@@ -54,7 +54,7 @@ def test_collect_and_write_results(tmp_path: Path) -> None:
         "55900",
     )
     assert out["compact"]["paper_psnr"] == "25.8440"
-    assert (out["ft8000"]["paper_psnr"], out["ft8000"]["d_psnr"]) == ("", "")
+    assert (out["other"]["paper_psnr"], out["other"]["d_psnr"]) == ("", "")
 
 
 def test_eval_published_download_only(tmp_path: Path) -> None:
@@ -72,7 +72,7 @@ def test_eval_published_download_only(tmp_path: Path) -> None:
     (assets / "scenes.json").write_text(json.dumps(entries))
     script = reproduce.HERE / "eval_published.py"
     for base, level in ((assets.as_uri(), []), (str(assets), ["--level", "*"])):
-        cmd = [sys.executable, str(script), "--data-root", str(tmp_path), "--out", str(tmp_path / "out"),
+        cmd = [sys.executable, str(script), "--data-root", str(tmp_path), "--output", str(tmp_path / "out"),
                "--base-url", base, "--scene", "lego", "--download-only", *level]  # fmt: skip
         subprocess.run(cmd, check=True, capture_output=True)  # noqa: S603
         names = {p.name for p in (tmp_path / "out/scenes").iterdir()}
@@ -96,6 +96,6 @@ def test_eval_published_download_only(tmp_path: Path) -> None:
     assert not scene.with_name(scene.name + ".part").exists()
     entries[0]["sha256"] = "0" * 64
     (assets / "scenes.json").write_text(json.dumps(entries))
-    cmd[cmd.index("--out") + 1] = str(tmp_path / "out2")
+    cmd[cmd.index("--output") + 1] = str(tmp_path / "out2")
     assert "checksum mismatch" in subprocess.run(cmd, capture_output=True, text=True).stderr  # noqa: S603
     assert not (tmp_path / "out2/assets/SyntheticNeRF-Lego-8k.zip").exists()  # checked before it is moved into place

@@ -30,6 +30,7 @@ import yaml
 from gsplat import export_splats
 from gsplat.rendering import rasterization
 from nerfview import CameraState, RenderTabState, apply_float_colormap
+from PIL import Image
 from torch import Tensor
 from torch.utils.tensorboard import SummaryWriter
 
@@ -37,6 +38,8 @@ from ..coding.scene_decoder import decode_gaussians
 from ..datasets.blenderparser import BlenderParser
 from ..datasets.colmapparser import ColmapParser
 from ..datasets.dataset import Dataset
+from ..datasets.kind import dataset_kind
+from ..errors import UsageError
 from ..models.gaussians import Gaussians
 from ..reports.evaluation import EvaluationConfig, evaluate_gaussians
 from ..utils.seed import set_random_seed
@@ -52,17 +55,21 @@ SplatTensors = tuple[Tensor, Tensor, Tensor, Tensor, Tensor]
 class TrainConfig:
     # Input scene: 3DGS-INRIA .ply file, or a SOG-XT folder or archive
     input: str = tyro.MISSING
+    # Format of --input: 3DGS-INRIA.ply, SOG-XT or smurfx. Inferred from --input when omitted.
+    input_format: str | None = None
     # Dataset directory (COLMAP or Blender)
     dataset_path: str = tyro.MISSING
-    # Directory to save results
+    # Output directory: the result, the settings (cfg.yml), the metrics (stats/) and TensorBoard logs (tb/)
     output: str = tyro.MISSING
-    # Downsample factor for training (COLMAP only). 1 uses images/ at full resolution.
-    # -1: longest side 1600 px (<f> = 1600px below). A factor other than 1 reads images_<f>_png or a JPEG-free
-    # images_<f> from the dataset, else writes resized PNGs to $FFSPLAT_IMAGE_CACHE_DIR or $TMPDIR/ffsplat_image_cache/.
-    train_data_factor: int = 1
-    # Downsample factor for evaluation (COLMAP only). Defaults to auto-1600px.
+    # Size of the training photos (COLMAP; a Blender dataset has one size and takes only 1 or -1). Omitted: full size,
+    # but stops and asks if the photos in images/ are larger than 1600 px. 1: full size, from images/. N = 2, 4, ...:
+    # width and height divided by N, read from images_N_png/, or from images_N/ if it holds no JPEG files; else ffsplat
+    # resizes images/ once and keeps the PNGs in $FFSPLAT_IMAGE_CACHE_DIR or $TMPDIR/ffsplat_image_cache/. -1: longest
+    # side at most 1600 px (images_1600px_png/, images_1600px/, else resized the same way).
+    train_data_factor: int | None = None
+    # Size of the test photos, as for --train-data-factor. -1: longest side at most 1600 px.
     eval_data_factor: int = -1
-    # Every N images there is a test image
+    # Every N images there is a test image. COLMAP only: Blender datasets have their own test split.
     test_every: int = 8
     # Seed of random, numpy and torch; fine-tuning also starts each random step of its encoder from it
     seed: int = 42
@@ -71,17 +78,11 @@ class TrainConfig:
     max_steps: int = 10_000
     # Batch size for training. Learning rates are scaled automatically
     batch_size: int = 1
-    # Steps to evaluate the model; max_steps is always evaluated
+    # Steps after which the test views are evaluated; --max-steps always is
     eval_steps: list[int] = field(default_factory=lambda: [0, 5_000, 10_000])
-    # Whether to save ply file (storage size can be large)
-    save_ply: bool = True
-    # Steps to save the model as ply; max_steps is always saved
-    ply_steps: list[int] = field(default_factory=lambda: [10_000])
 
     # Weight for SSIM loss
     ssim_lambda: float = 0.2
-    # Anti-aliasing in rasterization. Might slightly hurt quantitative metrics.
-    antialiased: bool = False
     # Use random background for training to discourage transparency
     random_bkgd: bool = False
 
@@ -97,18 +98,57 @@ class TrainConfig:
     sh0_lr: float = 2.5e-3
     # LR for higher-order SH (detail)
     shN_lr: float = 2.5e-3 / 20
-    # The means learning rate decays by 0.01 over max_steps; it starts as if this many steps had already been taken
-    # (multiplied by 0.01 ** (global_step_offset / max_steps)).
+    # The means learning rate decays to 0.01 of its start value over --max-steps; this offset starts the decay as if
+    # that many steps had been taken already (the rate is multiplied by 0.01 ** (offset / --max-steps)).
     global_step_offset: int = 0
 
-    # Dump information to tensorboard every this steps
+    # Write the training losses to TensorBoard (<output>/tb) every this many steps; 0: never
     tb_every: int = 100
-    # Disable tqdm progress bars.
-    disable_progress: bool = False
+    # Progress bars; --no-progress also hides the dataset reader's messages
+    progress: bool = True
     # Serve the nerfview viewer during training and keep it running afterwards (the command then does not return)
     viewer: bool = False
     # Port for the viewer server
     port: int = 8080
+
+
+def result_ply(output: str) -> Path:
+    """The ply that `compact` (and `finetune --save-ply`) writes."""
+    return Path(output) / "point_cloud.ply"
+
+
+def train_data_factor(cfg: TrainConfig) -> int:
+    """--train-data-factor, or when omitted 1 (full size); then it stops if the photos in images/ exceed 1600 px."""
+    if cfg.train_data_factor is not None:
+        return cfg.train_data_factor
+    images = Path(cfg.dataset_path) / "images"  # COLMAP; Blender photos are 800 px and have no images/
+    photos = (
+        sorted(p for p in images.iterdir() if p.is_file() and not p.name.startswith(".")) if images.is_dir() else []
+    )
+    if photos:
+        with Image.open(photos[0]) as image:
+            side = max(image.size)
+        if side > 1600:
+            raise UsageError(
+                f"The photos in {images} are {side} px on the longest side, and --train-data-factor was not given. "
+                "Choose one: --train-data-factor 4 trains on 1/4-size images (the KISS-GS paper uses 4 for the "
+                "Mip-NeRF 360 outdoor scenes and 2 for the indoor scenes), -1 limits the longest side to 1600 px, "
+                "1 trains at full size."
+            )
+    return 1
+
+
+def check_inputs(cfg: TrainConfig) -> Literal["colmap", "blender"]:
+    """Stop on what the user has to fix, before anything is written or loaded: photos too large for an omitted
+    --train-data-factor (which this resolves, see `train_data_factor`), a dataset folder `dataset_kind` does not take,
+    a missing --input. Returns the kind of the dataset."""
+    cfg.train_data_factor = train_data_factor(cfg)
+    kind = dataset_kind(
+        Path(cfg.dataset_path), train_data_factor=cfg.train_data_factor, eval_data_factor=cfg.eval_data_factor
+    )
+    if not Path(cfg.input).exists():
+        raise UsageError(f"--input {cfg.input} does not exist")
+    return kind
 
 
 def create_optimizers(
@@ -137,6 +177,7 @@ class Trainer:
     """Optimises an existing scene against a dataset (photometric L1 + SSIM loss)."""
 
     def __init__(self, cfg: TrainConfig) -> None:
+        kind = check_inputs(cfg)
         set_random_seed(cfg.seed)
 
         self.cfg = cfg
@@ -145,16 +186,13 @@ class Trainer:
         self.update_seconds = 0.0
 
         self.stats_dir = f"{cfg.output}/stats"
-        self.render_dir = f"{cfg.output}/renders"
-        self.ply_dir = f"{cfg.output}/ply"  # renders/ and ply/ are created when written to
+        self.render_dir = f"{cfg.output}/renders"  # created when written to
         os.makedirs(self.stats_dir, exist_ok=True)
         self.writer = SummaryWriter(log_dir=f"{cfg.output}/tb")
 
         dataset_path = Path(cfg.dataset_path)
-        if (dataset_path / "transforms_train.json").exists():
-            if cfg.train_data_factor != 1 or cfg.eval_data_factor not in (1, -1):  # -1, the default: no meaning here
-                raise ValueError("Blender datasets require --train-data-factor=1 and --eval-data-factor=1.")
-            train_parser = BlenderParser(str(dataset_path), disable_progress=cfg.disable_progress)
+        if kind == "blender":
+            train_parser = BlenderParser(str(dataset_path), disable_progress=not cfg.progress)
             eval_parser = train_parser
         else:
             train_parser, eval_parser = (
@@ -162,17 +200,17 @@ class Trainer:
                     data_dir=str(dataset_path),
                     factor=factor,
                     test_every=cfg.test_every,
-                    disable_progress=cfg.disable_progress,
-                    quiet=cfg.disable_progress,
+                    disable_progress=not cfg.progress,
+                    quiet=not cfg.progress,
                 )
-                for factor in (cfg.train_data_factor, cfg.eval_data_factor)
+                for factor in (train_data_factor(cfg), cfg.eval_data_factor)  # given now: check_inputs set it
             )
         self.trainset = Dataset(train_parser, split="train")
         self.valset = Dataset(eval_parser, split="eval")
         self.scene_scale = train_parser.scene_scale * 1.1
         print("Scene scale:", self.scene_scale)
 
-        gaussians = decode_gaussians(cfg.input).to(self.device)
+        gaussians = decode_gaussians(cfg.input, cfg.input_format).to(self.device)
         self.sh_degree = gaussians.sh_degree
         self.splats = TrainableSplats.from_gaussians(gaussians, device=self.device)
         self.optimizers = create_optimizers(self.splats, cfg, self.scene_scale)
@@ -206,14 +244,14 @@ class Trainer:
         """Runs between backward and the optimiser step."""
 
     def after_step(self, completed_step: int) -> None:
-        """Runs after the optimiser step and the ply export, before the evaluation of `completed_step`."""
+        """Runs after the optimiser step, before the evaluation of `completed_step`."""
 
     def eval_extra(self, step: int, gaussians: Gaussians) -> dict[str, Any]:
         """Further entries for the stats JSON of an evaluation."""
         return {}
 
     def after_train(self) -> None:
-        pass
+        """Runs after the last step and its evaluation: writes the result."""
 
     # Training.
 
@@ -230,12 +268,9 @@ class Trainer:
         width: int,
         height: int,
         masks: Tensor | None = None,
-        rasterize_mode: Literal["classic", "antialiased"] | None = None,
+        rasterize_mode: Literal["classic", "antialiased"] = "classic",  # as evaluation; the training viewer can switch
         **kwargs: Any,
     ) -> tuple[Tensor, Tensor, dict]:
-        if rasterize_mode is None:
-            rasterize_mode = "antialiased" if self.cfg.antialiased else "classic"
-
         render_colors, render_alphas, info = rasterization(
             means=means,
             quats=quats,
@@ -265,7 +300,6 @@ class Trainer:
 
         max_steps = cfg.max_steps
         eval_steps = set(cfg.eval_steps) | {max_steps}
-        ply_steps = set(cfg.ply_steps) | {max_steps}
 
         if 0 in eval_steps:
             self.eval(step=0)
@@ -283,7 +317,7 @@ class Trainer:
         batches = self.train_images.batches(cfg.batch_size, cfg.seed)
 
         global_tic = time.time()
-        pbar = tqdm.tqdm(range(max_steps), disable=cfg.disable_progress)
+        pbar = tqdm.tqdm(range(max_steps), disable=not cfg.progress)
         for step in pbar:
             self._train_step = step
             if cfg.viewer:
@@ -330,7 +364,7 @@ class Trainer:
             loss = self.add_losses(step, loss)
 
             loss.backward()
-            if not cfg.disable_progress:  # loss.item() waits for the GPU
+            if cfg.progress:  # loss.item() waits for the GPU
                 pbar.set_description(f"loss={loss.item():.3f}")
             self.after_backward(step)
 
@@ -361,9 +395,6 @@ class Trainer:
                 with open(f"{self.stats_dir}/train_step{completed_step:04d}.json", "w") as f:
                     json.dump(stats, f)
 
-            if cfg.save_ply and completed_step in ply_steps:
-                self.export_ply(completed_step)
-
             self.after_step(completed_step)
 
             if completed_step in eval_steps:
@@ -377,9 +408,9 @@ class Trainer:
 
         self.after_train()
 
-    def export_ply(self, step: int) -> None:
+    def export_ply(self) -> None:
+        """Writes the trained Gaussians to <output>/point_cloud.ply (3DGS-INRIA ply)."""
         gaussians = self.splats.as_gaussians()
-        os.makedirs(self.ply_dir, exist_ok=True)
         # gsplat's PLY exporter expects log-scales and logit-opacities.
         export_splats(
             means=gaussians.means.data,
@@ -389,7 +420,7 @@ class Trainer:
             sh0=gaussians.sh.data[:, :1, :],
             shN=gaussians.sh.data[:, 1:, :],
             format="ply",
-            save_to=f"{self.ply_dir}/point_cloud_{step}.ply",
+            save_to=str(result_ply(self.cfg.output)),
         )
 
     def eval_config(self, step: int, prefix: str, *, save_images: bool) -> EvaluationConfig:

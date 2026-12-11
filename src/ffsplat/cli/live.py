@@ -30,7 +30,7 @@ from torch import Tensor
 
 from ..cli import convert as convert_cli
 from ..cli.eval import get_directory_size
-from ..cli.format_discovery import discover_output_formats
+from ..cli.format_discovery import INPUT_FORMAT_HELP, discover_output_formats
 from ..coding.scene_decoder import CONTAINER_INPUT_FORMATS, decode_gaussians
 from ..coding.scene_encoder import (
     EncodingParams,
@@ -38,17 +38,16 @@ from ..coding.scene_encoder import (
     encode_gaussians_to_memory,
     process_operation,
 )
-from ..datasets.blenderparser import BlenderParser
-from ..datasets.colmapparser import ColmapParser
 from ..datasets.dataset import Dataset
 from ..models.transformations import get_dynamic_params
 from ..render.viewer import CameraState, Viewer
-from ..reports import EvaluationConfig, EvaluationRun, ViewSample, evaluate_gaussians, write_html_report
+from ..reports import EvaluationConfig, EvaluationRun, ViewSample, evaluate_gaussians, load_dataset, write_html_report
 from ..reports.attribute_stats import compute_attribute_stats, compute_raw_field_bytes
 from ..reports.html import _format_field_summary
 from ..storage import SceneContainer, ingest_container, write_container_to_path
 from ..utils import shared_temp_store
 from ..utils.units import bytes_to_megabytes
+from .dataset_args import DATASET_KINDS, add_dataset_args
 from .input_format_infer import resolve_input_format
 
 _REPORT_LEVEL_LABELS = {
@@ -554,6 +553,8 @@ class InteractiveConversionTool:
         input_path: Path,
         input_format: str,
         dataset_path: Path,
+        eval_data_factor: int,
+        test_every: int,
         results_path: Path,
         port: int = 8080,
         verbose: bool = False,
@@ -561,6 +562,8 @@ class InteractiveConversionTool:
         self.input_path = input_path
         self.input_format = input_format
         self.dataset_path = dataset_path
+        self.eval_data_factor = eval_data_factor
+        self.test_every = test_every
         self.dataset: Dataset | None = None
         self.verbose = verbose
         self.scenes: list[SceneData] = []
@@ -618,24 +621,12 @@ class InteractiveConversionTool:
         self._setup_cache_controls()
 
         # second tab: scenes listing
-        if results_path is None:
-            results_path = Path("./results")
         results_path = results_path / Path(datetime.now().replace(microsecond=0).isoformat())
         self.viewer.add_scenes(results_path, self.report_level, self._handle_report_level_change)
 
         # third tab: evaluation
         if dataset_path is not None:
-            colmap_path = os.path.join(dataset_path, "sparse/0/")
-            if not os.path.exists(colmap_path):
-                colmap_path = os.path.join(dataset_path, "sparse")
-            if os.path.exists(colmap_path):
-                dataparser = ColmapParser(str(dataset_path))
-            elif os.path.exists(os.path.join(dataset_path, "transforms_train.json")):
-                dataparser = BlenderParser(str(dataset_path))
-            else:
-                raise ValueError("could not identify type of dataset")
-
-            self.dataset = Dataset(dataparser)
+            self.dataset = load_dataset(dataset_path, factor=eval_data_factor, test_every=test_every)
         self.viewer.add_eval(self.full_evaluation)
 
         # input gaussians are added to the scenes
@@ -1736,6 +1727,8 @@ class Runner:
             precomputed_payload = self._build_precomputed_payload(scene_id)
             cfg = SimpleNamespace(
                 dataset_path=self.conv_tool.dataset_path,
+                eval_data_factor=self.conv_tool.eval_data_factor,
+                test_every=self.conv_tool.test_every,
                 report_assets_dir=None,
                 output=materialized_path or output_path,
                 input=self.conv_tool.input_path,
@@ -1743,7 +1736,7 @@ class Runner:
                 device="cuda" if torch.cuda.is_available() else "cpu",
                 verbose=self.conv_tool.verbose,
                 no_lpips=not self.conv_tool.compute_lpips,
-                no_dreamsim=not self.conv_tool.compute_dreamsim,
+                dreamsim=self.conv_tool.compute_dreamsim,
             )
             convert_cli._maybe_run_dataset_evaluation(
                 cfg=cfg,
@@ -1945,11 +1938,22 @@ def main() -> None:
         "--input-format",
         type=str,
         default=None,
-        help="Input format",
+        help=INPUT_FORMAT_HELP,
     )
 
-    parser.add_argument("--dataset-path", type=Path, required=False, help="Path to dataset for evaluation")
-    parser.add_argument("--results-path", type=Path, required=False, help="Path to save images from evaluation")
+    add_dataset_args(
+        parser, required=False, dataset_path_help=f"Optional dataset for the evaluation tab: {DATASET_KINDS}"
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("results"),
+        help=(
+            "Folder for what you save in the UI, inside a subfolder named after the start time: scene_<id>/data "
+            "(scenes), scene_<id>/encoding_params (format YAML), scene_<id>/imgs (evaluation renders). The Scenes tab "
+            "can change it ('store at'). Default: ./results"
+        ),
+    )
     parser.add_argument("--port", type=int, default=8080, help="Port for the viewer server (default: 8080)")
     parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
 
@@ -1965,7 +1969,9 @@ def main() -> None:
         input_path=cfg.input,
         input_format=cfg.input_format,
         dataset_path=cfg.dataset_path,
-        results_path=cfg.results_path,
+        eval_data_factor=cfg.eval_data_factor,
+        test_every=cfg.test_every,
+        results_path=cfg.output,
         port=cfg.port,
         verbose=cfg.verbose,
     )

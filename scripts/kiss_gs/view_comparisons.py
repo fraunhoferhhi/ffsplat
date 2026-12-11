@@ -1,4 +1,11 @@
-"""Generate LaTeX view-comparison fragments for appendix figures."""
+"""Render test views and zoomed crops of several scenes for the paper's LaTeX figures: a .tex fragment and a manifest.
+
+    python scripts/kiss_gs/view_comparisons.py --dataset-path DIR --output DIR --display-longest-side PX
+        --crop-width PX --offset-x X --offset-y Y (--input PATH | --rendered-input DIR) [scene options] ...
+
+A row label that starts with a method name of the paper (HAC++, POPSpa, INRIA) is set on two lines. `--help` lists
+the scene options and gives an example.
+"""
 
 from __future__ import annotations
 
@@ -14,9 +21,12 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from ..coding.scene_decoder import decode_gaussians
-from ..datasets.dataset import Dataset
-from ..reports.evaluation import (
+from ffsplat.cli.dataset_args import add_dataset_args
+from ffsplat.cli.eval import get_directory_size
+from ffsplat.cli.input_format_infer import resolve_input_format
+from ffsplat.coding.scene_decoder import decode_gaussians
+from ffsplat.datasets.dataset import Dataset
+from ffsplat.reports.evaluation import (
     EvaluationConfig,
     EvaluationRun,
     ViewSample,
@@ -24,9 +34,7 @@ from ..reports.evaluation import (
     evaluate_rendered_images,
     load_dataset,
 )
-from ..utils.device import default_device
-from .eval import get_directory_size
-from .input_format_infer import resolve_input_format
+from ffsplat.utils.device import default_device
 
 ZOOM_LEVELS = (1, 4, 8, 12)
 DISPLAY_JPEG_QUALITY = 85
@@ -133,18 +141,34 @@ def _parse_eval_img_indices(raw: str | None) -> list[int] | None:
     return indices
 
 
+_SCENES_HELP = """\
+scenes, one block per row of the figure, in order; the options after --input or --rendered-input belong to it:
+  --input PATH           a scene to render (3DGS-INRIA.ply, SOG-XT or smurfx)
+  --rendered-input DIR   a folder of .png renders of the test views, one per view in name order, from another method
+  --input-format FORMAT  format of the --input before it; inferred when omitted
+  --label TEXT           row name (default: the file or folder name); give it for every scene or for none
+  --group TEXT           group name, written to the manifest; give it for every scene or for none
+  --size-bytes N         size shown in the row (default: the size of the file or folder)
+
+example:
+  python scripts/kiss_gs/view_comparisons.py --dataset-path tandt/truck --output figures \\
+      --display-longest-side 800 --crop-width 200 --offset-x 400 --offset-y 300 \\
+      --input compact/point_cloud.ply --label "INRIA 10k" \\
+      --input ft/scene.sog-xt --label "SOG-XT"
+"""
+
+
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Generate grouped LaTeX view-comparison fragments.")
-    parser.add_argument("--dataset-path", type=Path, required=True, help="Dataset directory (COLMAP or Blender).")
-    parser.add_argument(
-        "--eval-data-factor",
-        type=int,
-        default=-1,
-        help=(
-            "COLMAP downsample factor. -1 enables auto-resize to max side=1600px; "
-            "values >1 use images_<factor> (created from images/ if missing)."
+    parser = argparse.ArgumentParser(
+        description="Generate grouped LaTeX view-comparison fragments.",
+        usage=(
+            "%(prog)s --dataset-path DIR --output DIR --display-longest-side PX --crop-width PX --offset-x X "
+            "--offset-y Y [options] (--input PATH | --rendered-input DIR) [scene options] ..."
         ),
+        epilog=_SCENES_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    add_dataset_args(parser)
     parser.add_argument(
         "--eval-img-indices",
         type=str,
@@ -166,10 +190,20 @@ def _build_parser() -> argparse.ArgumentParser:
         "--device",
         type=str,
         default=default_device(),
-        help="Device for decoding and rendering (default: cuda if torch finds a GPU, else cpu); rendering needs cuda",
+        help=(
+            "Device, e.g. cuda:1 (default: cuda if torch finds a GPU, else cpu). Scenes given with --input are "
+            "rendered with gsplat, which needs a GPU; --rendered-input is only measured and works on the CPU too."
+        ),
     )
     parser.add_argument("--no-progress", action="store_true", help="Disable tqdm progress bars during dataset loading.")
-    parser.add_argument("--quiet", action="store_true", help="Reduce CLI output.")
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help=(
+            "Hide the dataset reader's messages, the warnings about --rendered-input images and the path of the "
+            "written fragment."
+        ),
+    )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logs.")
     return parser
 
@@ -633,6 +667,7 @@ def run(cfg: argparse.Namespace, source_specs: list[SourceSpec]) -> Path:
         cfg.dataset_path,
         quiet=cfg.quiet,
         factor=cfg.eval_data_factor,
+        test_every=cfg.test_every,
         disable_progress=cfg.no_progress,
     )
     selected_eval_indices = _select_eval_views(dataset, requested_eval_indices)

@@ -1,12 +1,11 @@
 import os
 import shutil
 import sys
+from argparse import ArgumentParser
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
-
-from jsonargparse import ArgumentParser
 
 from ..coding.scene_decoder import CONTAINER_INPUT_FORMATS, decode_gaussians
 from ..coding.scene_encoder import encode_gaussians_to_memory
@@ -30,7 +29,8 @@ from ..reports.attribute_stats import compute_attribute_stats, compute_raw_field
 from ..storage import SceneContainer, ingest_container, tensor_to_bytes
 from ..utils.device import default_device
 from ..utils.units import bytes_to_megabytes
-from .format_discovery import OUTPUT_FORMAT_HELP, check_output_format
+from .dataset_args import DATASET_KINDS, add_dataset_args
+from .format_discovery import INPUT_FORMAT_HELP, OUTPUT_FORMAT_HELP, check_output_format
 from .input_format_infer import resolve_input_format
 
 _REPORT_LEVEL_CHOICES = ("off", "stats", "full")
@@ -55,7 +55,7 @@ def _build_parser() -> ArgumentParser:
         "--input-format",
         type=str,
         default=None,
-        help="Input format (e.g., 3DGS-INRIA.ply)",
+        help=INPUT_FORMAT_HELP,
     )
     parser.add_argument(
         "--output",
@@ -74,12 +74,13 @@ def _build_parser() -> ArgumentParser:
         type=str,
         default=default_device(),
         help=(
-            "Device for decoding and encoding (default: cuda if torch finds a GPU, else cpu); on the CPU only the "
-            "ply formats and SOG-lossless encode, the others need a GPU for k-means"
+            "Device for decoding, encoding and --dataset-path, e.g. cpu or cuda:1 (default: cuda if torch finds a GPU, "
+            "else cpu). On the CPU only the ply formats and SOG-lossless encode, the others need a GPU for k-means; "
+            "--dataset-path renders with gsplat, which needs a GPU."
         ),
     )
     parser.add_argument(
-        "--seed", type=int, default=0, help="Seed of each random step of the encode (PLAS sorts, k-means)"
+        "--seed", type=int, default=0, help="Seed of each random step of the encode (PLAS sorts, k-means; default: 0)"
     )
     parser.add_argument(
         "--verbose",
@@ -93,7 +94,7 @@ def _build_parser() -> ArgumentParser:
         help=(
             "Report detail level: 'off' skips reporting, 'stats' writes the full HTML/JSON without saving rendered view images, "
             "and 'full' includes rendered view images. Levels 'stats' and 'full' always emit the per-transform trace/narration. "
-            "When --report-html is provided the level defaults to 'full'."
+            "Default: 'off', or 'full' with --report-html, or 'stats' with --report-json or --dataset-path."
         ),
     )
     parser.add_argument(
@@ -115,20 +116,18 @@ def _build_parser() -> ArgumentParser:
     parser.add_argument(
         "--quiet",
         action="store_true",
-        help="Suppress CLI report output while still writing JSON/HTML assets.",
-    )
-    parser.add_argument(
-        "--dataset-path",
-        type=Path,
-        help="Optional COLMAP/Blender dataset for evaluation (enables reporting assets).",
-    )
-    parser.add_argument(
-        "--eval-data-factor",
-        type=int,
-        default=-1,
         help=(
-            "COLMAP downsample factor used when --dataset-path is set. "
-            "-1 enables auto-resize to max side=1600px; values >1 use images_<factor> (created from images/ if missing)."
+            "Hide the report table and the dataset reader's messages and progress bars; the last line and the "
+            "--report-json/--report-html files stay."
+        ),
+    )
+    add_dataset_args(
+        parser,
+        required=False,
+        dataset_path_help=(
+            "Optional dataset: renders its test views and measures input and output, and writes the per-view metrics "
+            "(with --report-level full also the renders) to <output name>_report/ next to --output, or to "
+            f"--report-assets-dir; {DATASET_KINDS}"
         ),
     )
     parser.add_argument(
@@ -137,14 +136,14 @@ def _build_parser() -> ArgumentParser:
         help="Skip LPIPS metric during dataset evaluation.",
     )
     parser.add_argument(
-        "--no-dreamsim",
+        "--dreamsim",
         action="store_true",
-        help="Skip DreamSim metric during dataset evaluation.",
+        help="Also compute DreamSim on --dataset-path (slow, downloads weights).",
     )
     parser.add_argument(
         "--report-assets-dir",
         type=Path,
-        help="Directory for report assets (renders, metrics). Defaults next to the output artifact.",
+        help="Directory for the per-view metrics and renders of --dataset-path (default: <output name>_report/ next to --output).",
     )
     return parser
 
@@ -382,6 +381,7 @@ def _maybe_run_dataset_evaluation(
         payload = _run_dataset_evaluation(
             dataset_path=cfg.dataset_path,
             eval_data_factor=cfg.eval_data_factor,
+            test_every=cfg.test_every,
             report=report,
             baseline_gaussians=gaussians,
             input_path=cfg.input,
@@ -390,7 +390,7 @@ def _maybe_run_dataset_evaluation(
             verbose=cfg.verbose,
             assets_root=assets_root,
             compute_lpips=not cfg.no_lpips,
-            compute_dreamsim=not cfg.no_dreamsim,
+            compute_dreamsim=cfg.dreamsim,
             baseline_container=input_container,
             output_container=output_container,
             quiet=cfg.quiet,
@@ -676,6 +676,7 @@ def _run_dataset_evaluation(
     *,
     dataset_path: Path,
     eval_data_factor: int,
+    test_every: int,
     report: ReportContext | None,
     baseline_gaussians: Gaussians,
     input_path: Path,
@@ -689,7 +690,7 @@ def _run_dataset_evaluation(
     output_container: SceneContainer | None,
     quiet: bool,
 ) -> EvaluationPayload:
-    dataset = load_dataset(dataset_path, quiet=quiet, factor=eval_data_factor)
+    dataset = load_dataset(dataset_path, quiet=quiet, factor=eval_data_factor, test_every=test_every)
     save_renders = report is not None and report.level == "full"
 
     assets_root.mkdir(parents=True, exist_ok=True)

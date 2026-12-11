@@ -15,11 +15,12 @@ import tyro
 from torch import Tensor
 
 from ..coding.scene_decoder import decode_gaussians
+from ..errors import UsageError
 from ..models.gaussians import Gaussians
 from ..reports.context import ReportContext
 from ..reports.evaluation import evaluate_gaussians
 from ..reports.finetune_summary import write_finetune_summary_html
-from ..training.trainer import SplatTensors, TrainConfig, Trainer
+from ..training.trainer import SplatTensors, TrainConfig, Trainer, check_inputs, result_ply
 from .sogxt_finetune import SogXtFineTuneAdapter, final_container_path
 
 
@@ -29,7 +30,7 @@ class SogXtFormatConfig:
 
     # Lossless image codec used by the SOG-XT planes.
     image_codec: Literal["png", "webp", "avif"] = "webp"
-    # WebP: lossless mode (Pillow's lossless; used when image_codec is webp, as are the next four)
+    # WebP: lossless mode (Pillow's lossless; used with --sog-xt.image-codec webp, as are the next four)
     webp_lossless: bool = True
     # WebP: Pillow's quality, the compression effort in lossless mode
     webp_quality: int = 100
@@ -55,20 +56,19 @@ class SogXtFormatConfig:
     f_dc_quant_max: int = 255
     # SH-rest centroids quantization max value (min is always 0).
     f_rest_centroids_quant_max: int = 99
-    # SH-rest centroids min/max mode used by SOG-XT:
-    # - "rgb": compute min/max in tiled image space (3 channels)
-    # - "coeff45": compute min/max per SH-rest coefficient (45 channels)
-    # With "rgb" the fine-tuned scene is described by container_meta.yaml, not meta.json.
+    # SH-rest centroids min/max mode: "rgb" computes min/max in tiled image space (3 channels), "coeff45" per SH-rest
+    # coefficient (45 channels). With "rgb" the fine-tuned scene is described by container_meta.yaml, not meta.json.
     f_rest_centroids_range_mode: Literal["rgb", "coeff45"] = "coeff45"
     # SH-rest centroid sorting in VQ refresh (reorders the codebook + remaps labels).
     sh_centroid_sort: Literal["plas", "lexicographic", "none"] = "plas"
-    # SOG-XT SH-rest VQ clusters, used when sh_cluster_divisor is None.
+    # SOG-XT SH-rest VQ clusters, used with --sog-xt.sh-cluster-divisor None.
     num_sh_clusters: int = 65536
     # SOG-XT SH-rest VQ clusters: the Gaussian count divided by this, rounded down to a square of a multiple of 8
+    # (None: --sog-xt.num-sh-clusters)
     sh_cluster_divisor: int | None = 8
-    # Lower bound of the cluster count from sh_cluster_divisor
+    # Lower bound of the cluster count from --sog-xt.sh-cluster-divisor
     min_sh_clusters: int | None = 64
-    # Upper bound of the cluster count from sh_cluster_divisor
+    # Upper bound of the cluster count from --sog-xt.sh-cluster-divisor
     max_sh_clusters: int = 65536
     # PLAS ordering: weight of the low byte of the means (0 leaves the feature out, as for the next four)
     layout_feat_means_b0_weight: float = 0.2
@@ -88,17 +88,18 @@ class SogXtTrainConfig:
 
     # Enable SOG-XT compression-aware fine-tuning via an encode->decode roundtrip in the training forward pass.
     train_roundtrip: bool = True
-    # Write SOG-XT containers at evaluation steps: a PNG proxy (size tracking), and at max_steps the fine-tuned scene
-    # instead. Without it fine-tuning writes no SOG-XT scene.
+    # Write SOG-XT containers at evaluation steps: a PNG proxy (size tracking), and after the last step the fine-tuned
+    # scene instead. Without it fine-tuning writes no SOG-XT scene (and needs --no-summary-html).
     save_container_at_eval: bool = True
     # Do a final SOG-XT PLAS/layout refresh when writing the *final* container.
     # This does not affect fine-tuning, only the final container byte size.
     final_layout_refresh: bool = False
-    # SOG-XT aux losses (all terms): start of their linear warmup, as a fraction of max_steps
+    # SOG-XT aux losses (all terms): start of their linear warmup, as a fraction of --max-steps
     aux_warmup_start_frac: float = 0.35
-    # SOG-XT aux losses (all terms): length of their linear warmup to the full weight, as a fraction of max_steps
+    # SOG-XT aux losses (all terms): length of their linear warmup to the full weight, as a fraction of --max-steps
     aux_warmup_frac: float = 0.25
-    # Re-warmup SOG-XT aux losses after a layout refresh (step in layout_refresh_steps).
+    # Re-warmup of the SOG-XT aux losses after a layout refresh (--sog-xt-train.layout-refresh-steps), as a fraction
+    # of --max-steps; 0: none.
     aux_post_layout_refresh_warmup_frac: float = 0.0
     # Weight for masked TV loss on the SOG-XT quaternion image (plane quaternions).
     quat_tv_lambda: float = 1e-2
@@ -113,7 +114,7 @@ class SogXtTrainConfig:
     # Weight for TV loss on the untiled SH-rest codebook (plane f_rest_centroids).
     f_rest_centroids_tv_lambda: float = 0.0
     # JPEG quality used for SOG-XT quaternion JPEG+residual containers and residual regularization.
-    # When unset, quaternions are stored as the normal lossless image field. When set, the fine-tuned
+    # None: quaternions are stored as the normal lossless image field. When set, the fine-tuned
     # scene is described by container_meta.yaml, not meta.json.
     quat_jpeg_q: int | None = None
     # Weight for L1 loss on the signed quaternion JPEG residual (differentiable JPEG simulation).
@@ -134,10 +135,11 @@ class SogXtTrainConfig:
     range_refresh_steps: list[int] = field(default_factory=list)
     # Run covariance symmetry optimization (SOG-grid-covsym) whenever SOG-XT layout is refreshed.
     covsym_on_layout_refresh: bool = True
-    # Run covariance symmetry optimization at these fractions of max_steps.
-    # Only used when covsym_steps is empty; set to [] to disable.
+    # Run covariance symmetry optimization at these fractions of --max-steps. Only used without
+    # --sog-xt-train.covsym-steps; give this option without values to turn it off.
     covsym_step_fracs: list[float] = field(default_factory=lambda: [0.6, 0.8])
-    # Run covariance symmetry optimization at these steps (without requiring a layout refresh).
+    # Run covariance symmetry optimization at these steps (without requiring a layout refresh), instead of
+    # --sog-xt-train.covsym-step-fracs.
     covsym_steps: list[int] = field(default_factory=list)
     # Covariance symmetry optimization sign mode.
     covsym_sign_mode: Literal["canonical_w", "optimize"] = "optimize"
@@ -151,17 +153,16 @@ class SogXtTrainConfig:
 
 @dataclass
 class FinetuneConfig(TrainConfig):
-    """Defaults are the paper's fine-tuning setting; only the data factors depend on the dataset."""
+    """Defaults are the paper's fine-tuning setting; only the data factors depend on the dataset.
+    Writes the fine-tuned scene to <output>/scene.sog-xt."""
 
     # Number of training steps
     max_steps: int = 4_000
     # Batch size for training. Learning rates are scaled automatically
     batch_size: int = 8
-    # max_steps is always evaluated, and step 0 with report_html
+    # Steps after which the test views are evaluated; --max-steps always is, and step 0 unless --no-summary-html
     eval_steps: list[int] = field(default_factory=list)
-    # max_steps is always saved
-    ply_steps: list[int] = field(default_factory=list)
-    # Paper setting: 40000 with max_steps 4000 multiplies the means learning rate by 0.01 ** 10 = 1e-20, so the
+    # Paper setting: 40000 with --max-steps 4000 multiplies the means learning rate by 0.01 ** 10 = 1e-20, so the
     # positions stay where the input put them; the other learning rates are not scheduled.
     global_step_offset: int = 40_000
 
@@ -169,8 +170,10 @@ class FinetuneConfig(TrainConfig):
     sog_xt_train: SogXtTrainConfig = field(default_factory=SogXtTrainConfig)
     # Write the fine-tuned scene <output>/scene.sog-xt as a folder instead of one ZIP.
     folder: bool = False
-    # Write an HTML summary report in output after training concludes (evaluates step 0 as well).
-    report_html: bool = True
+    # Also write the fine-tuned Gaussians before encoding, as a 3DGS-INRIA ply: <output>/point_cloud.ply
+    save_ply: bool = False
+    # Write <output>/finetune_summary.html, before and after fine-tuning side by side (evaluates step 0 as well).
+    summary_html: bool = True
 
 
 class FinetuneTrainer(Trainer):
@@ -180,13 +183,15 @@ class FinetuneTrainer(Trainer):
 
     def __init__(self, cfg: FinetuneConfig) -> None:
         proxies = Path(cfg.output) / "proxy_containers"
-        if any(Path(cfg.input).resolve().is_relative_to(p.resolve()) for p in (final_container_path(cfg), proxies)):
-            raise ValueError(
+        written = (final_container_path(cfg), proxies, *([result_ply(cfg.output)] if cfg.save_ply else []))
+        if any(Path(cfg.input).resolve().is_relative_to(p.resolve()) for p in written):
+            raise UsageError(
                 f"--input {cfg.input} is the scene this run writes or one of its proxies; fine-tune into another --output"
             )
+        check_inputs(cfg)  # before the old run's files go
         shutil.rmtree(Path(cfg.output) / "stats", ignore_errors=True)  # the report reads every stats file there
         shutil.rmtree(proxies, ignore_errors=True)  # an older run's proxies would sit next to the new scene
-        if cfg.report_html:  # the summary compares the final container with step 0
+        if cfg.summary_html:  # the summary compares the final container with step 0
             cfg.eval_steps = sorted(set(cfg.eval_steps) | {0})
         train = cfg.sog_xt_train
         if not train.covsym_steps and train.covsym_step_fracs:
@@ -194,7 +199,7 @@ class FinetuneTrainer(Trainer):
         super().__init__(cfg)
         self.timing_report = (
             ReportContext(profile="fine_tune", profile_version="1", output_path=str(cfg.output), level="full")
-            if cfg.report_html
+            if cfg.summary_html
             else None
         )
         self.sogxt = SogXtFineTuneAdapter(cfg=cfg, timing_report=self.timing_report)
@@ -251,7 +256,7 @@ class FinetuneTrainer(Trainer):
         sogxt_run = evaluate_gaussians(
             gaussians=decoded,
             dataset=self.valset,
-            config=self.eval_config(step, "sog_xt", save_images=cfg.report_html),
+            config=self.eval_config(step, "sog_xt", save_images=cfg.summary_html),
         )
         sogxt_metrics = {
             "psnr": float(sogxt_run.mean_metrics.get("psnr", float("nan"))),
@@ -264,7 +269,7 @@ class FinetuneTrainer(Trainer):
             "container_size_bytes": int(size_bytes),
         }
 
-        if cfg.report_html:
+        if cfg.summary_html:
             with open(f"{self.stats_dir}/val_sog_xt_run_step{step:06d}.json", "w") as f:
                 json.dump(sogxt_run.to_dict(), f)
 
@@ -292,7 +297,9 @@ class FinetuneTrainer(Trainer):
         }
 
     def after_train(self) -> None:
-        if not self.cfg.report_html:
+        if self.cfg.save_ply:
+            self.export_ply()
+        if not self.cfg.summary_html:
             return
         if self.timing_report is not None:
             steps = self.cfg.max_steps
@@ -347,8 +354,8 @@ class FinetuneTrainer(Trainer):
 def run_cli() -> None:
     """Parse fine-tuning CLI arguments and run training."""
     cfg = tyro.cli(FinetuneConfig)
-    if cfg.report_html and not cfg.sog_xt_train.save_container_at_eval:
-        raise ValueError("report_html requires sog_xt_train.save_container_at_eval=True.")
+    if cfg.summary_html and not cfg.sog_xt_train.save_container_at_eval:
+        raise UsageError("--summary-html needs --sog-xt-train.save-container-at-eval; add --no-summary-html")
 
     trainer = FinetuneTrainer(cfg)
     trainer.train()

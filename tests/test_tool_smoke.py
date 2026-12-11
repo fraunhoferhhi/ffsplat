@@ -47,20 +47,42 @@ def test_ablate_codebook(tmp_path: Path, chair_ply: Path, chair_dataset: Path) -
     assert [(run["attribute"], run["K"]) for run in runs] == [("baseline", None), ("opacities", 16)]
 
 
-def test_analyze(tmp_path: Path, chair: Gaussians, chair_dataset: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # SOG-codebook-align sorts into a square grid without padding, and analyze needs every Gaussian back: 89 x 89
-    n = 89 * 89
-    square = Gaussians.from_tensor_components(
+def test_analyze(
+    tmp_path: Path,
+    chair: Gaussians,
+    chair_dataset: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture,
+) -> None:
+    # SOG-codebook-align (the default) keeps a square number, 89 x 89 here: analyze measures every row on those
+    n = 89 * 89 + 5
+    scene = Gaussians.from_tensor_components(
         means=chair.means.data[:n], quaternions=chair.quaternions.data[:n], scales=chair.scales.data[:n],
         opacities=chair.opacities.data[:n], sh=chair.sh.data[:n],
     )  # fmt: skip
-    encode_gaussians_to_path(square, destination=tmp_path / "square", output_format="3DGS-INRIA.ply", verbose=False)
-    ply = tmp_path / "square" / "point_cloud.ply"
+    encode_gaussians_to_path(scene, destination=tmp_path / "scene", output_format="3DGS-INRIA.ply", verbose=False)
+    ply = tmp_path / "scene" / "point_cloud.ply"
     args = ["--dataset-path", chair_dataset, "--input", ply, "--output", tmp_path]
-    options = ["--output-format", "SOG-codebook-align", "--no-lpips"]
+    monkeypatch.setattr(sys, "argv", ["ffsplat analyze", *map(str, args), "--no-lpips"])
+    analyze_field_swaps.main()
+    assert "use these 7921, 5 are left out" in capsys.readouterr().out
+    assert len((tmp_path / "results.jsonl").read_text().splitlines()) == 8  # clean, aligned, five swaps, all encoded
+
+
+def test_analyze_padded_format(
+    tmp_path: Path, chair_ply: Path, chair_dataset: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # SOG-lossless pads the 8,000 Gaussians to 96 x 96 and decodes them unchanged and in their order
+    args = ["--dataset-path", chair_dataset, "--input", chair_ply, "--output", tmp_path]
+    options = ["--output-format", "SOG-lossless", "--no-lpips"]
     monkeypatch.setattr(sys, "argv", ["ffsplat analyze", *map(str, args), *options])
     analyze_field_swaps.main()
-    assert len((tmp_path / "results.jsonl").read_text().splitlines()) == 8  # clean, aligned, five swaps, all encoded
+    rows = {row["variant"]: row["metrics"] for row in map(json.loads, (tmp_path / "results.jsonl").open())}
+    swaps = [f"swap_{field}" for field in analyze_field_swaps.FIELD_CHOICES]
+    assert list(rows) == ["baseline_clean", "baseline_aligned", *swaps, "encoded_full"]
+    # lossless and matched: each swap renders the same tensors as the aligned row, the encoded scene those of the input
+    assert all(rows[swap] == rows["baseline_aligned"] for swap in swaps)
+    assert rows["encoded_full"] == rows["baseline_clean"]
 
 
 def test_finetune_quat_jpeg_container_decodes_to_the_proxy(tmp_path: Path, chair: Gaussians) -> None:

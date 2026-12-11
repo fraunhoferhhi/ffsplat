@@ -5,19 +5,20 @@ import json
 import logging
 import math
 import time
+from argparse import ArgumentParser
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 import torch
-from jsonargparse import ArgumentParser
 
 from ..coding.scene_decoder import decode_gaussians
-from ..coding.scene_encoder import encode_gaussians_to_memory
+from ..coding.scene_encoder import EncodingParams, encode_gaussians_to_memory
 from ..datasets.dataset import Dataset
 from ..io.images import decode_image_bytes
 from ..models.gaussians import Gaussians
+from ..models.transformations.sort_ops import PLAS
 from ..reports.evaluation import (
     EvaluationConfig,
     EvaluationRun,
@@ -26,7 +27,8 @@ from ..reports.evaluation import (
 )
 from ..storage import SceneContainer
 from ..utils.device import default_device
-from .format_discovery import OUTPUT_FORMAT_HELP, check_output_format
+from .dataset_args import GPU_DEVICE_HELP, add_dataset_args
+from .format_discovery import INPUT_FORMAT_HELP, OUTPUT_FORMAT_HELP, check_output_format
 from .input_format_infer import resolve_input_format
 
 LOGGER = logging.getLogger(__name__)
@@ -44,18 +46,17 @@ class AnalyzerConfig:
     model_path: Path
     output_dir: Path
     input_format: str | None = None  # None: decode_gaussians infers it
-    output_format: str = "SOG-web-png"
+    output_format: str = "SOG-codebook-align"
     fields: tuple[str, ...] = FIELD_CHOICES
-    eval_split: str = "eval"
+    eval_split: str = "test"
+    eval_data_factor: int = -1
+    test_every: int = 8
     eval_stride: int = 1
     eval_max_images: int = -1
     eval_device: str = default_device()
     measure_lpips: bool = True
     measure_dreamsim: bool = False
     save_images: bool = False
-    summary_name: str = "results.jsonl"
-    csv_name: str = "results.csv"
-    markdown_name: str = "results.md"
     quiet: bool = False
 
 
@@ -77,24 +78,27 @@ def _build_parser() -> ArgumentParser:
     parser = ArgumentParser(
         description="Compare per-field quality impact by encoding a Gaussian scene, swapping fields, and re-evaluating.",
     )
-    parser.add_argument("--dataset-path", type=Path, required=True, help="Path to dataset root (COLMAP/Blender).")
     parser.add_argument("--input", type=Path, required=True, help="Input scene file or directory")
     parser.add_argument(
         "--input-format",
         type=str,
         default=None,
-        help="Input format (e.g. 3DGS-INRIA.ply); inferred from --input when not given",
+        help=INPUT_FORMAT_HELP,
     )
     parser.add_argument(
         "--output-format",
-        default="SOG-web-png",
-        help=f"Format of the lossy snapshot: {OUTPUT_FORMAT_HELP}.",
+        default="SOG-codebook-align",
+        help=(
+            f"Format of the lossy snapshot: {OUTPUT_FORMAT_HELP}. It must store inverse_sorted_indices, so that the "
+            "swapped attributes belong to the same Gaussians (default: SOG-codebook-align, made for this). A format "
+            "that keeps only a square number of Gaussians, as SOG-codebook-align does, is analyzed on the ones it keeps."
+        ),
     )
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("./outputs/field_swaps"),
-        help="Directory for the summaries.",
+        required=True,
+        help="Directory for the result tables (results.jsonl, results.csv, results.md) and, with --save-images, renders/.",
     )
     parser.add_argument(
         "--fields",
@@ -105,15 +109,16 @@ def _build_parser() -> ArgumentParser:
     )
     parser.add_argument(
         "--eval-split",
-        choices=("train", "eval", "val", "test"),
-        default="eval",
-        help="Dataset split used for evaluation (default: eval/test).",
+        choices=("train", "test"),
+        default="test",
+        help="Views to measure on: the test views (default) or the training views.",
     )
+    add_dataset_args(parser)
     parser.add_argument(
         "--eval-stride",
         type=int,
         default=1,
-        help="Stride applied to dataset indices to subsample evaluation views.",
+        help="Use every N-th evaluation view (default: 1, all views).",
     )
     parser.add_argument(
         "--max-images",
@@ -124,8 +129,8 @@ def _build_parser() -> ArgumentParser:
     parser.add_argument(
         "--device",
         type=str,
-        default=default_device(),
-        help="Device for encoding and evaluation (default: cuda if torch finds a GPU, else cpu); rendering needs cuda",
+        default="cuda",
+        help=GPU_DEVICE_HELP,
     )
     parser.add_argument("--no-lpips", action="store_true", help="Skip LPIPS metric during evaluation.")
     parser.add_argument("--dreamsim", action="store_true", help="Also compute DreamSim (slow, downloads weights).")
@@ -135,38 +140,16 @@ def _build_parser() -> ArgumentParser:
         help="Save rendered views for each variant under <output>/renders.",
     )
     parser.add_argument(
-        "--summary-name",
-        type=str,
-        default="results.jsonl",
-        help="Name of the JSONL summary file.",
-    )
-    parser.add_argument(
-        "--csv-name",
-        type=str,
-        default="results.csv",
-        help="Name of the CSV table file.",
-    )
-    parser.add_argument(
-        "--markdown-name",
-        type=str,
-        default="results.md",
-        help="Name of the Markdown table file.",
-    )
-    parser.add_argument(
         "--quiet",
         action="store_true",
-        help="Reduce log verbosity.",
+        help="Hide the progress log and the messages of the dataset reader, encoder and decoder; the table stays.",
     )
     return parser
 
 
 def _configure_dataset_indices(dataset: Dataset, *, split: str, stride: int, max_images: int) -> None:
-    if split == "train":
-        indices = np.array(dataset.parser.train_indices, copy=True)
-    elif split in {"eval", "val", "test"}:
-        indices = np.array(dataset.parser.test_indices, copy=True)
-    else:  # pragma: no cover - guarded by parser choices
-        raise ValueError(f"Unsupported dataset split: {split}")
+    split_indices = dataset.parser.train_indices if split == "train" else dataset.parser.test_indices
+    indices = np.array(split_indices, copy=True)
 
     if stride > 1:
         indices = indices[::stride]
@@ -182,6 +165,16 @@ def _determine_scene_id(dataset_path: Path) -> str:
     if parts:
         return parts[-1]
     return dataset_path.name
+
+
+def _square_pruning_field(output_format: str) -> str | None:
+    """The attribute by which the format keeps only a square number of Gaussians (prune_by of its sort), if any."""
+    for op in EncodingParams.from_template_yaml(output_format).ops:
+        for transform in op["transforms"]:
+            prune_by = (transform.get("sort") or {}).get("prune_by")
+            if prune_by in FIELD_CHOICES:
+                return prune_by
+    return None
 
 
 def _clone_components(gaussians: Gaussians) -> dict[str, torch.Tensor]:
@@ -399,7 +392,7 @@ def run_field_swap_analysis(cfg: AnalyzerConfig) -> list[VariantResult]:
     cfg.output_dir.mkdir(parents=True, exist_ok=True)
     fields = tuple(dict.fromkeys(cfg.fields))  # preserve order, remove duplicates
 
-    dataset = load_dataset(cfg.dataset_path, quiet=cfg.quiet)
+    dataset = load_dataset(cfg.dataset_path, quiet=cfg.quiet, factor=cfg.eval_data_factor, test_every=cfg.test_every)
     _configure_dataset_indices(dataset, split=cfg.eval_split, stride=cfg.eval_stride, max_images=cfg.eval_max_images)
     scene_id = _determine_scene_id(cfg.dataset_path)
 
@@ -420,6 +413,14 @@ def run_field_swap_analysis(cfg: AnalyzerConfig) -> list[VariantResult]:
         cfg.input_format,
         verbose=not cfg.quiet,
     )
+    prune_by = _square_pruning_field(cfg.output_format)
+    keep = PLAS.primitive_filter_pruning_to_square_shape(baseline_gaussians.to_dict()[prune_by]) if prune_by else None
+    if keep is not None:  # the swaps need every encoded Gaussian matched to an input one: all rows use the kept ones
+        print(
+            f"{cfg.output_format} keeps only a square number of Gaussians, by {prune_by}: the baseline, the encoding "
+            f"and the swaps use these {keep.numel()}, {baseline_gaussians.num_gaussians - keep.numel()} are left out"
+        )
+        baseline_gaussians = _reorder_gaussians(baseline_gaussians, keep)
 
     LOGGER.info("Running baseline evaluation (clean input)")
     baseline_run = _evaluate_variant(
@@ -495,42 +496,43 @@ def run_field_swap_analysis(cfg: AnalyzerConfig) -> list[VariantResult]:
     aligned_result: VariantResult | None = None
 
     inverse_indices = _load_inverse_indices(encoded_scene.container)
-    if inverse_indices is not None and inverse_indices.numel() == baseline_gaussians.num_gaussians:
-        LOGGER.info("Applying PLAS permutation to create aligned baseline")
-        sorted_indices = torch.argsort(inverse_indices)
-        baseline_aligned = _reorder_gaussians(baseline_gaussians, sorted_indices)
-        encoded_aligned = _reorder_gaussians(encoded_gaussians, sorted_indices)
-        aligned_run = _evaluate_variant(
-            label="baseline_aligned",
-            gaussians=baseline_aligned,
-            dataset=dataset,
-            base_config=base_eval_config,
-            output_dir=cfg.output_dir,
-            save_images=cfg.save_images,
+    if inverse_indices is None:
+        raise RuntimeError(
+            f"{cfg.output_format} stores no inverse_sorted_indices: the swaps cannot be matched to the Gaussians they "
+            "come from. Use a format that stores them, such as SOG-codebook-align."
         )
-        aligned_result = VariantResult(
-            name="baseline_aligned",
-            label="G (aligned)",
-            kind="aligned",
-            field=None,
-            metrics=_extract_metrics(aligned_run),
-            deltas_vs_clean={},
-            eval_seconds=aligned_run.mean_elapsed_seconds,
-            num_views=len(aligned_run.per_view),
+    num_gaussians = baseline_gaussians.num_gaussians
+    sorted_indices = torch.argsort(inverse_indices)
+    # pad_to_grid_with_mask appends the padding after the Gaussians: the real ones are the indices below the count
+    sorted_indices = sorted_indices[sorted_indices < num_gaussians]
+    if not torch.equal(torch.sort(sorted_indices).values, torch.arange(num_gaussians, dtype=sorted_indices.dtype)):
+        raise RuntimeError(
+            f"{cfg.output_format} stores {inverse_indices.numel()} inverse_sorted_indices for {num_gaussians} "
+            "Gaussians that do not permute them: the swaps cannot be matched to the Gaussians they come from."
         )
-        base_components = _clone_components(baseline_aligned)
-        encoded_components = _clone_components(encoded_aligned)
-    else:
-        if inverse_indices is None:
-            LOGGER.warning(
-                "inverse_sorted_indices asset missing; field swaps may be misaligned with the encoded permutation."
-            )
-        else:
-            LOGGER.warning(
-                "inverse_sorted_indices size mismatch (expected %d, got %d); skipping aligned baseline.",
-                baseline_gaussians.num_gaussians,
-                inverse_indices.numel(),
-            )
+    LOGGER.info("Applying PLAS permutation to create aligned baseline")
+    baseline_aligned = _reorder_gaussians(baseline_gaussians, sorted_indices)
+    encoded_aligned = _reorder_gaussians(encoded_gaussians, sorted_indices)
+    aligned_run = _evaluate_variant(
+        label="baseline_aligned",
+        gaussians=baseline_aligned,
+        dataset=dataset,
+        base_config=base_eval_config,
+        output_dir=cfg.output_dir,
+        save_images=cfg.save_images,
+    )
+    aligned_result = VariantResult(
+        name="baseline_aligned",
+        label="G (aligned)",
+        kind="aligned",
+        field=None,
+        metrics=_extract_metrics(aligned_run),
+        deltas_vs_clean={},
+        eval_seconds=aligned_run.mean_elapsed_seconds,
+        num_views=len(aligned_run.per_view),
+    )
+    base_components = _clone_components(baseline_aligned)
+    encoded_components = _clone_components(encoded_aligned)
 
     swap_results: list[VariantResult] = []
     for field in fields:
@@ -572,9 +574,9 @@ def run_field_swap_analysis(cfg: AnalyzerConfig) -> list[VariantResult]:
     metric_names = [metric for metric in METRIC_ORDER if any(r.metrics.get(metric) is not None for r in results)]
     _print_table(results, metric_names)
 
-    _write_jsonl(cfg.output_dir / cfg.summary_name, scene_id, cfg, results)
-    _write_csv(cfg.output_dir / cfg.csv_name, results, metric_names)
-    _write_markdown(cfg.output_dir / cfg.markdown_name, results, metric_names)
+    _write_jsonl(cfg.output_dir / "results.jsonl", scene_id, cfg, results)
+    _write_csv(cfg.output_dir / "results.csv", results, metric_names)
+    _write_markdown(cfg.output_dir / "results.md", results, metric_names)
 
     return results
 
@@ -597,15 +599,14 @@ def main() -> None:
         output_format=str(args.output_format),
         fields=tuple(args.fields),
         eval_split=str(args.eval_split),
+        eval_data_factor=args.eval_data_factor,
+        test_every=args.test_every,
         eval_stride=max(1, int(args.eval_stride)),
         eval_max_images=int(args.max_images),
         eval_device=str(args.device),
         measure_lpips=not args.no_lpips,
         measure_dreamsim=bool(args.dreamsim),
         save_images=bool(args.save_images),
-        summary_name=str(args.summary_name),
-        csv_name=str(args.csv_name),
-        markdown_name=str(args.markdown_name),
         quiet=bool(args.quiet),
     )
 

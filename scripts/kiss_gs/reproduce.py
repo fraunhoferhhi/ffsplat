@@ -1,7 +1,7 @@
 """Re-run the KISS-GS paper experiments (ECCV 2026) on the four datasets.
 
-    python scripts/kiss_gs/reproduce.py --data-root DATA --out OUT [--dataset P ..] [--scene P ..] [--level P ..]
-        [--stages S ..] [--mcmc-ply TEMPLATE] [--ft-steps 4000] [--dry-run] [--gsplat-examples DIR]
+    python scripts/kiss_gs/reproduce.py --data-root DATA --output OUT [--dataset P ..] [--scene P ..] [--level P ..]
+        [--stage S ..] [--mcmc-ply TEMPLATE] [--seed 42] [--dry-run] [--gsplat-examples DIR]
 
 Scenes are read from DATA/{360_v2, tandt_db/tandt, tandt_db/db, nerf_synthetic}/<scene> (lower-case scene names).
 Filters are case-insensitive glob patterns on the names of the paper's tables (`MipNeRF360`, `Garden`); levels are
@@ -11,17 +11,18 @@ points are selected (`--level '*'` adds the extra lowest level, which is not in 
 Stages (default: all, in this order):
 - reconstruct: gsplat's MCMC trainer (`mcmc.py`) with the paper's settings, one run per (scene, cap); levels that
   share a cap share the run. `--mcmc-ply` uses existing plys instead. OUT/<Dataset>/<Scene>/mcmc-<cap>k/
-- compact: `ffsplat compact` to the level's budget (POP + GaussianSpa, 10k steps). OUT/<Dataset>/<Scene>/<level>/compact/
+- compact: `ffsplat compact` to the level's budget (POP + GaussianSpa, 10k steps). .../<level>/compact/point_cloud.ply
 - convert: `ffsplat convert` of the compacted ply to SOG-XT, without fine-tuning. .../<level>/convert/scene.sog-xt
-- finetune: `ffsplat finetune` of the compacted ply (encoding-aware, 4000 steps). .../<level>/ft<steps>/scene.sog-xt
+- finetune: `ffsplat finetune` of the compacted ply (encoding-aware, 4000 steps). .../<level>/ft4000/scene.sog-xt
 - eval: `ffsplat eval` of the three results on the test views; writes eval.json next to each and the tables of the
   last `ffsplat eval` to .../<level>/eval_metrics.{json,csv}.
 Every run ends by writing OUT/results.csv (all evaluated results under OUT, next to the paper's numbers).
+`--seed` sets the random seed of reconstruct, compact and finetune (the paper's: 42).
 
 Resume: a stage dir with `done.json` whose `params` equal the planned ones is skipped if it was built from the present
 result of its input stage, else rerun (e.g. convert and finetune after a rerun compact; when not run, it is neither
 evaluated nor in results.csv). A dir without `done.json` is a failed attempt: deleted and rerun. If the params
-differ, the run stops and lists the dirs (use another --out or delete them).
+differ, the run stops and lists the dirs (use another --output or delete them).
 Logs: OUT/logs/<Dataset>/<Scene>/<stage>[-<level>].log.
 """
 
@@ -48,6 +49,7 @@ PAPER_CSV = HERE / "paper_metrics.csv"
 STAGES = ["reconstruct", "compact", "convert", "finetune", "eval"]
 MCMC_STEPS = 30_000
 COMPACT_STEPS = 10_000
+FINETUNE_STEPS = 4_000
 ARTEFACT = {"compact": "point_cloud.ply", "convert": "scene.sog-xt", "finetune": "scene.sog-xt"}
 
 
@@ -118,6 +120,11 @@ def train_factor(dataset: str, scene: str) -> int:
     return 1
 
 
+def eval_factor(dataset: str) -> int:
+    """Data factor of the test images: -1, longest side 1600 px (COLMAP); Blender requires 1."""
+    return 1 if dataset == SYNTHETIC else -1
+
+
 def scene_dir(data_root: Path, dataset: str, scene: str) -> Path:
     return data_root / DATASETS[dataset].dir / scene.lower()
 
@@ -154,12 +161,12 @@ def reconstruct_jobs(level_jobs: list) -> list[Reconstruct]:
     return list(jobs.values())
 
 
-def mcmc_params(job: Reconstruct, steps: int, mcmc_ply: str | None) -> dict:
+def mcmc_params(job: Reconstruct, steps: int, mcmc_ply: str | None, seed: int) -> dict:
     if mcmc_ply:
         source = mcmc_ply.format(dataset=job.dataset, scene=job.scene, cap=f"{job.cap // 1000}k")
         return {"source": str(Path(source).resolve()), "cap": job.cap}
     synthetic = job.dataset == SYNTHETIC
-    return {
+    params = {
         "steps": steps,
         "cap": job.cap,
         "data_factor": train_factor(job.dataset, job.scene),
@@ -169,13 +176,17 @@ def mcmc_params(job: Reconstruct, steps: int, mcmc_ply: str | None) -> dict:
         "opacity_reg": DATASETS[job.dataset].opacity_reg,
         "background": "white" if synthetic else "black",
     }
+    if seed != mcmc.SEED:  # recorded only when not gsplat's fixed 42, so that runs of the paper's seed stay current
+        params["seed"] = seed
+    return params
 
 
 def mcmc_command(job: Reconstruct, params: dict, data_root: Path, result_dir: Path, examples: Path | None) -> list:
     """gsplat's `simple_trainer.py mcmc`: its defaults plus the paper's flags (launch script; 30k steps, seed 42)."""
     steps = str(params["steps"])
     cmd = [
-        sys.executable, str(HERE / "mcmc.py"), *(["--gsplat-examples", str(examples)] if examples else []), "mcmc",
+        sys.executable, str(HERE / "mcmc.py"), *(["--gsplat-examples", str(examples)] if examples else []),
+        *(["--seed", str(params["seed"])] if "seed" in params else []), "mcmc",
         "--no-normalize-world-space",
         "--data-dir", str(scene_dir(data_root, job.dataset, job.scene)),
         "--data-factor", str(params["data_factor"]),
@@ -197,25 +208,25 @@ def mcmc_command(job: Reconstruct, params: dict, data_root: Path, result_dir: Pa
     return cmd
 
 
-def level_stages(out: Path, dataset: str, scene: str, level: Level, ft_steps: int) -> list[Stage]:
+def level_stages(out: Path, dataset: str, scene: str, level: Level, seed: int) -> list[Stage]:
     """compact, convert and finetune of one level job; convert and finetune both start from the compacted ply."""
     base = out / dataset / scene / level.name
     mcmc_dir = Reconstruct(dataset, scene, level.cap, level.point is None).dir(out)
-    factor = train_factor(dataset, scene)
-    eval_factor = 1 if dataset == SYNTHETIC else -1  # -1: longest side 1600 px (COLMAP); Blender requires 1
+    factor, test_factor = train_factor(dataset, scene), eval_factor(dataset)
     compact = {
         "budget": level.budget,
         "prune": level.name != "max",  # max: the MCMC result trained for the same steps, nothing removed
         "steps": COMPACT_STEPS,
         "spa": [200, 5000],  # GaussianSpa start; its end, 2nd pruning, end of the erank loss
-        "train_factor": factor, "eval_factor": eval_factor, "seed": 42,
+        "train_factor": factor, "eval_factor": test_factor, "seed": seed,
     }  # fmt: skip
-    finetune = {"steps": ft_steps, "batch_size": 8, "global_step_offset": 40_000,
-                "train_factor": factor, "eval_factor": eval_factor, "seed": 42}  # fmt: skip
+    finetune = {"steps": FINETUNE_STEPS, "batch_size": 8, "global_step_offset": 40_000,
+                "train_factor": factor, "eval_factor": test_factor, "seed": seed}  # fmt: skip
     return [
         Stage("compact", base / "compact", compact, mcmc_dir),
+        # seed of the k-means of the format, not of the experiment
         Stage("convert", base / "convert", {"format": "SOG-XT", "seed": 0}, base / "compact"),
-        Stage("finetune", base / f"ft{ft_steps}", finetune, base / "compact"),
+        Stage("finetune", base / "ft4000", finetune, base / "compact"),
     ]
 
 
@@ -230,13 +241,13 @@ def stage_command(stage: Stage, dataset_dir: Path) -> list:
     common = [
         "--dataset-path", str(dataset_dir),
         "--train-data-factor", str(p["train_factor"]), "--eval-data-factor", str(p["eval_factor"]),
-        "--max-steps", str(p["steps"]), "--seed", str(p["seed"]), "--disable-progress",
+        "--max-steps", str(p["steps"]), "--seed", str(p["seed"]), "--no-progress",
     ]  # fmt: skip
     if stage.stage == "finetune":
         # global step offset 40000: the means learning rate starts at 0.01 ** (40000 / 4000) = 1e-20 of its initial
         # value, i.e. the means are effectively frozen (as in the paper run)
         return [*module, *common, "--batch-size", str(p["batch_size"]),
-                "--global-step-offset", str(p["global_step_offset"]), "--no-save-ply", "--no-report-html"]  # fmt: skip
+                "--global-step-offset", str(p["global_step_offset"]), "--no-summary-html"]  # fmt: skip
     prune = ["--budget", str(p["budget"])] if p["prune"] else ["--total-prune-ratio", "0", "--spa-rho", "0"]
     return [*module, *common, "--eval-steps", str(p["steps"]),  # the default also evaluates at steps 0 and 5000
             "--spa-start-step", str(p["spa"][0]), "--spa-stop-step", str(p["spa"][1]),
@@ -337,9 +348,7 @@ def run_level_stage(stage: Stage, level: Level, dataset_dir: Path, log: Path) ->
     def finish() -> dict:
         if stage.stage != "compact":
             return {}
-        ply = next((stage.dir / "ply").glob("point_cloud_*.ply"))
-        (stage.dir / ARTEFACT["compact"]).symlink_to(ply.relative_to(stage.dir))
-        n = ply_vertices(ply)
+        n = ply_vertices(stage.dir / ARTEFACT["compact"])
         if n != level.budget:
             raise RuntimeError(f"{stage.dir}: {n} primitives, budget {level.budget}")
         return {"primitives": n}
@@ -347,11 +356,13 @@ def run_level_stage(stage: Stage, level: Level, dataset_dir: Path, log: Path) ->
     run_stage(stage.dir, stage.params, stage_command(stage, dataset_dir), log, stage.upstream, finish)
 
 
-def ffsplat_eval(dataset_dir: Path, inputs: dict[str, Path], output: Path, log: Path) -> dict[str, dict]:
+def ffsplat_eval(
+    dataset_dir: Path, data_factor: int, inputs: dict[str, Path], output: Path, log: Path
+) -> dict[str, dict]:
     """Evaluate several scenes of one dataset scene in one `ffsplat eval` call, which writes its tables to output:
     {label: metrics}."""
-    cmd = [sys.executable, "-m", "ffsplat.cli.eval", "--dataset-path", str(dataset_dir), "--quiet", "--no-progress",
-           "--output", str(output)]  # fmt: skip
+    cmd = [sys.executable, "-m", "ffsplat.cli.eval", "--dataset-path", str(dataset_dir),
+           "--eval-data-factor", str(data_factor), "--quiet", "--no-progress", "--output", str(output)]  # fmt: skip
     for label, path in inputs.items():
         cmd += ["--input", str(path), "--label", label]
     run(cmd, log)
@@ -360,14 +371,14 @@ def ffsplat_eval(dataset_dir: Path, inputs: dict[str, Path], output: Path, log: 
                          "primitives": r["num_gaussians"]} for r in rows}  # fmt: skip
 
 
-def evaluate_level(stages: list[Stage], level: Level, dataset_dir: Path, log: Path) -> None:
+def evaluate_level(stages: list[Stage], level: Level, dataset_dir: Path, data_factor: int, log: Path) -> None:
     """eval.json for every current stage of a level job that has none."""
     todo = {s.dir.name: s for s in stages if current(s.dir) and not (s.dir / "eval.json").exists()}
     if not todo:
         return
     print(f"eval: {', '.join(str(s.dir) for s in todo.values())}", flush=True)
     inputs = {name: s.dir / ARTEFACT[s.stage] for name, s in todo.items()}
-    results = ffsplat_eval(dataset_dir, inputs, stages[0].dir.parent, log)  # tables in the level dir
+    results = ffsplat_eval(dataset_dir, data_factor, inputs, stages[0].dir.parent, log)  # tables in the level dir
     for name, metrics in results.items():
         if metrics["primitives"] != level.budget:
             raise RuntimeError(f"{todo[name].dir}: {metrics['primitives']} primitives, budget {level.budget}")
@@ -426,28 +437,28 @@ def write_results(rows: list[dict], path: Path) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--data-root", type=Path, required=True)
-    ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--dataset", nargs="+", default=["*"])
-    ap.add_argument("--scene", nargs="+", default=["*"])
+    ap.add_argument("--data-root", type=Path, required=True, help="folder that holds the four datasets (see above)")
+    ap.add_argument("--output", type=Path, required=True, help="folder for all runs, plan.json and results.csv")
+    ap.add_argument("--dataset", nargs="+", default=["*"], help="dataset name patterns (MipNeRF360, ...); default: all")
+    ap.add_argument("--scene", nargs="+", default=["*"], help="scene name patterns (Garden, ...); default: all")
     ap.add_argument("--level", nargs="+", help="budget (256k, max) or paper point (1-7); default: the paper points")
-    ap.add_argument("--stages", nargs="+", default=STAGES, choices=STAGES)
+    ap.add_argument("--stage", nargs="+", default=STAGES, choices=STAGES, help="stages to run; default: all")
     ap.add_argument("--mcmc-ply", help="use these plys instead of training, e.g. 'DIR/{dataset}/{scene}/{cap}/x.ply'")
-    ap.add_argument("--ft-steps", type=int, default=4000, choices=[4000, 8000], help="8000: the follow-up setting")
+    ap.add_argument("--seed", type=int, default=mcmc.SEED, help="seed of reconstruct, compact, finetune; default: 42")
     ap.add_argument("--dry-run", action="store_true", help="write plan.json and check the inputs only")
     ap.add_argument("--gsplat-examples", type=Path, help="gsplat's examples dir at the installed gsplat's commit")
     args = ap.parse_args()
-    out, data_root = args.out.resolve(), args.data_root.resolve()
+    out, data_root = args.output.resolve(), args.data_root.resolve()
 
     level_jobs = select(args.dataset, args.scene, args.level)
     jobs = reconstruct_jobs(level_jobs)
     missing = sorted({str(p) for d, s, _ in level_jobs if not (p := scene_dir(data_root, d, s)).is_dir()})
     if missing:
         sys.exit("missing scene dirs:\n  " + "\n  ".join(missing))
-    train = "reconstruct" in args.stages and bool(jobs) and not args.dry_run and not args.mcmc_ply
+    train = "reconstruct" in args.stage and bool(jobs) and not args.dry_run and not args.mcmc_ply
     examples = mcmc.examples_dir(args.gsplat_examples) if train else args.gsplat_examples
-    params = [mcmc_params(job, MCMC_STEPS, args.mcmc_ply) for job in jobs]
-    stages = [level_stages(out, d, s, level, args.ft_steps) for d, s, level in level_jobs]
+    params = [mcmc_params(job, MCMC_STEPS, args.mcmc_ply, args.seed) for job in jobs]
+    stages = [level_stages(out, d, s, level, args.seed) for d, s, level in level_jobs]
 
     out.mkdir(parents=True, exist_ok=True)
     plan = {
@@ -469,20 +480,20 @@ def main() -> None:
     planned = [(job.dir(out), p) for job, p in zip(jobs, params, strict=True)]
     stale = stale_dirs(planned + [(x.dir, x.params) for job_stages in stages for x in job_stages])
     if stale:
-        sys.exit("finished with other params (use another --out, or delete these and the dirs built from them):\n  "
+        sys.exit("finished with other params (use another --output, or delete these and the dirs built from them):\n  "
                  + "\n  ".join(map(str, stale)))  # fmt: skip
     if args.dry_run:
         return
-    if "reconstruct" in args.stages or args.mcmc_ply:  # a supplied ply is linked whatever the stages
+    if "reconstruct" in args.stage or args.mcmc_ply:  # a supplied ply is linked whatever the stages
         for job, p in zip(jobs, params, strict=True):
             reconstruct(job, p, out, data_root, examples)
     for (dataset, scene, level), job_stages in zip(level_jobs, stages, strict=True):
         dataset_dir, logs = scene_dir(data_root, dataset, scene), out / "logs" / dataset / scene
         for stage in job_stages:
-            if stage.stage in args.stages:
+            if stage.stage in args.stage:
                 run_level_stage(stage, level, dataset_dir, logs / f"{stage.dir.name}-{level.name}.log")
-        if "eval" in args.stages:
-            evaluate_level(job_stages, level, dataset_dir, logs / f"eval-{level.name}.log")
+        if "eval" in args.stage:
+            evaluate_level(job_stages, level, dataset_dir, eval_factor(dataset), logs / f"eval-{level.name}.log")
     write_results(collect_results(out), out / "results.csv")
 
 

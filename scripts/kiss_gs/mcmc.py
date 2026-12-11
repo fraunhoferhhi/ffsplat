@@ -1,6 +1,6 @@
 """gsplat's example MCMC trainer (`examples/simple_trainer.py mcmc`), unchanged, with the fixes the KISS-GS runs need.
 
-    python scripts/kiss_gs/mcmc.py [--gsplat-examples DIR] mcmc <simple_trainer.py flags>
+    python scripts/kiss_gs/mcmc.py [--gsplat-examples DIR] [--seed N] mcmc <simple_trainer.py flags>
 
 `reproduce.py` builds the flags (paper settings per dataset); this file only patches the trainer's data loading:
 - COLMAP scenes: exact intrinsics. gsplat's parser divides K by the data factor and rescales it by actual size /
@@ -10,6 +10,7 @@
 - Synthetic NeRF (Blender, `transforms_train.json` in the data dir): cameras, images (RGBA composited onto white)
   and the train/test split come from ffsplat's `BlenderParser`/`Dataset`; the scene scale from the train cameras
   only; the rasterizer gets a white background. No SfM points: use `--init-type random`.
+`--seed N` (default 42) makes the trainer seed its random generators with N where it uses a fixed 42.
 
 gsplat's example trainer is not part of the gsplat package. It is taken from `--gsplat-examples DIR`, which must be
 at the commit of the installed gsplat.
@@ -23,6 +24,8 @@ import subprocess
 import sys
 from importlib import metadata
 from pathlib import Path
+
+SEED = 42  # simple_trainer.py: set_random_seed(42 + local_rank)
 
 
 def git_head(path: Path) -> str:
@@ -120,16 +123,40 @@ def use_blender(dc) -> None:
     gsplat.rendering.rasterization = white_rasterization
 
 
+def patch_seed(utils, seed: int) -> None:
+    """Make `set_random_seed` of gsplat's `examples/utils.py` (simple_trainer.py imports it from there) use seed where
+    the trainer passes 42."""
+    set_random_seed = utils.set_random_seed
+
+    def shifted(value: int) -> None:
+        print(f"[seed] set_random_seed({value}) -> {value - SEED + seed}", flush=True)
+        set_random_seed(value - SEED + seed)
+
+    utils.set_random_seed = shifted
+
+
+def trainer_data_dir(trainer_args: list[str]) -> Path:
+    """simple_trainer.py's --data-dir, also given as --data-dir=PATH or --data_dir; exits with a usage line without."""
+    ap = argparse.ArgumentParser(prog="mcmc.py mcmc", add_help=False, allow_abbrev=False)
+    ap.add_argument("--data-dir", "--data_dir", required=True)
+    return Path(ap.parse_known_args(trainer_args)[0].data_dir)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--gsplat-examples", help="gsplat's examples dir at the installed gsplat's commit")
+    ap.add_argument("--seed", type=int, default=SEED, help="random seed of the training (default: 42, as in gsplat)")
     ap.add_argument("trainer_args", nargs=argparse.REMAINDER, help="simple_trainer.py arguments, starting with mcmc")
     args = ap.parse_args()
-    examples = examples_dir(args.gsplat_examples)
+    examples = examples_dir(args.gsplat_examples)  # first: without arguments the script prints how to get gsplat
+    data_dir = trainer_data_dir(args.trainer_args)
     sys.path.insert(0, str(examples))
     import datasets.colmap as dc  # gsplat's examples; simple_trainer.py imports the same module object
 
-    data_dir = Path(args.trainer_args[args.trainer_args.index("--data-dir") + 1])
+    if args.seed != SEED:
+        import utils
+
+        patch_seed(utils, args.seed)
     if (data_dir / "transforms_train.json").exists():
         use_blender(dc)
     else:

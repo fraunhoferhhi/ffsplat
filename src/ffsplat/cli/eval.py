@@ -38,7 +38,8 @@ from ..reports.evaluation import (
 )
 from ..reports.html import write_html_report
 from ..storage import SceneContainer, ingest_container
-from ..utils.device import default_device
+from .dataset_args import GPU_DEVICE_HELP, add_dataset_args
+from .format_discovery import INPUT_FORMAT_HELP
 from .input_format_infer import resolve_input_format
 
 JSON_INDENT = 2
@@ -526,27 +527,14 @@ def _write_3dgszip_survey_csv(
 
 def main() -> None:
     parser = ArgumentParser(description="Evaluate one or more Gaussian scenes against a dataset.")
-    parser.add_argument("--dataset-path", type=Path, required=True, help="Dataset directory (COLMAP or Blender).")
-    parser.add_argument(
-        "--eval-data-factor",
-        type=int,
-        default=-1,
-        help=(
-            "COLMAP downsample factor. -1 enables auto-resize to max side=1600px; "
-            "values >1 use images_<factor> (created from images/ if missing)."
-        ),
-    )
+    add_dataset_args(parser)
     parser.add_argument("--input", type=Path, action="append", required=True, help="Input file or directory path.")
     parser.add_argument(
         "--input-format",
         type=str,
         action="append",
         default=None,
-        help=(
-            "Input format. Provide once to apply globally, or once per --input. Inferred when omitted. "
-            "Supports SOG-XT (a folder or a .sog-xt archive with meta.json; unzip a published scene first), "
-            "smurfx (any ffsplat container) and 3DGS-INRIA.ply."
-        ),
+        help=f"{INPUT_FORMAT_HELP} Give it once for all inputs or once per --input.",
     )
     parser.add_argument(
         "--label",
@@ -582,9 +570,11 @@ def main() -> None:
         "--external-compression",
         type=str,
         default=None,
+        metavar="NAME",
         help=(
-            "Evaluate an externally-compressed scene directory. Each --input is expected to contain "
-            "'decompressed/point_cloud_<method>.ply' and a 'compression_stats.json' with 'compressed_size_bytes'."
+            "Evaluate the result of another compression method NAME: each --input is a folder with "
+            "decompressed/point_cloud_NAME.ply (read as 3DGS-INRIA.ply, rendered) and compression_stats.json, "
+            'which holds {"NAME": {"compressed_size_bytes": N}} (the size reported).'
         ),
     )
     parser.add_argument(
@@ -598,15 +588,26 @@ def main() -> None:
     parser.add_argument("--no-lpips", action="store_true", help="Skip LPIPS computation.")
     parser.add_argument("--dreamsim", action="store_true", help="Also compute DreamSim (slow, downloads weights).")
     parser.add_argument("--no-progress", action="store_true", help="Disable tqdm progress bars during dataset loading.")
-    parser.add_argument("--quiet", action="store_true", help="Print one line per input instead of the table.")
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help=(
+            "Print one line per input instead of the table, and hide the run directory line and the dataset "
+            "reader's messages (its progress bars: --no-progress)."
+        ),
+    )
     parser.add_argument(
         "--device",
         type=str,
-        default=default_device(),
-        help="Device for decoding and evaluation (default: cuda if torch finds a GPU, else cpu); rendering needs cuda",
+        default="cuda",
+        help=GPU_DEVICE_HELP,
     )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging.")
     args = parser.parse_args()
+    if args.external_compression is not None:
+        if args.input_format not in (None, ["3DGS-INRIA.ply"]):
+            parser.error("--external-compression reads 3DGS-INRIA.ply files: leave out --input-format")
+        args.input_format = ["3DGS-INRIA.ply"]
 
     input_formats = _resolve_input_formats(
         input_paths=args.input,
@@ -645,6 +646,7 @@ def main() -> None:
         args.dataset_path,
         quiet=args.quiet,
         factor=args.eval_data_factor,
+        test_every=args.test_every,
         disable_progress=args.no_progress,
     )
     enabled_metrics = _get_enabled_metrics(
