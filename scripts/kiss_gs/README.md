@@ -307,26 +307,20 @@ change to the format goes into both.
 **The published scenes are the paper's numbers.** [Measuring them](#download-and-measure) agrees with the paper to
 0.003 dB.
 
-**A re-run trains new scenes, and they come out a little different.** PSNR of our re-runs minus the paper's, in dB:
+**A re-run trains new scenes, and they come out a little different.** What to expect after fine-tuning, from our
+re-runs at `256k`:
 
-| scene and level | after compact | after convert | after finetune |
-| --------------- | ------------: | ------------: | -------------: |
-| Garden 256k     |         +0.29 |         +0.26 |          +0.20 |
-| Garden 1024k    |         +0.32 |         +0.31 |          +0.07 |
-| Truck 64k       |         +0.06 |         +0.04 |          +0.08 |
-| Lego 16k        |         −0.00 |         −0.04 |          +0.07 |
-
-Where the differences come from:
-
-- **Seed noise is about 0.1 dB.** The MCMC reconstruction alone varies that much between seeds (Garden with 1280k:
-  26.586, 26.689, 26.664 dB), and a second Lego run moved by about 0.1 dB after fine-tuning. Only the encoding is
-  deterministic for a given seed.
-- **Compaction differs from the paper's run in three ways**, and that puts Garden 0.2 to 0.3 dB higher. In the
+- **Garden is 0.2 to 0.3 dB above the paper**, because compaction differs from the paper's run in three ways. In the
   paper's run, the pruning score got the color (SH) coefficients in the wrong layout, and training read the JPG
   `images_4` that come with Mip-NeRF 360. Here the score is computed correctly and training reads PNGs downscaled from
   the full-size photos. The third is a setting: the learning rate of the positions restarts its schedule here, where
   the paper's run continued the schedule of the reconstruction. After fine-tuning, most of the difference is gone from
   512k up.
+- **Most other scenes are within 0.1 dB of the paper**, above or below. That is seed noise: two runs of the same
+  scene differ by as much, and only the encoding is deterministic for a given seed.
+- **Now and then a scene comes out lower.** Train was 0.2 to 0.3 dB below the paper in our runs.
+- **Deep Blending varies the most.** Two runs of Drjohnson or Playroom can be up to 1 dB apart, so compare means over
+  several runs there.
 - **Fine-tuning leaves the positions almost where they are.** `--global-step-offset 40000` continues the positions'
   learning-rate schedule after the 40,000 steps of reconstruction and compaction, where it has decayed to 1e-20 of its
   start value (0.01^(40000/4000)). The paper ran it this way and the runner keeps it; offset 0 gave +0.02 dB at equal
