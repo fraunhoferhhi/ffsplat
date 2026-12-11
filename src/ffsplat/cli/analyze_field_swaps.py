@@ -496,38 +496,43 @@ def run_field_swap_analysis(cfg: AnalyzerConfig) -> list[VariantResult]:
     aligned_result: VariantResult | None = None
 
     inverse_indices = _load_inverse_indices(encoded_scene.container)
-    if inverse_indices is not None and inverse_indices.numel() == baseline_gaussians.num_gaussians:
-        LOGGER.info("Applying PLAS permutation to create aligned baseline")
-        sorted_indices = torch.argsort(inverse_indices)
-        baseline_aligned = _reorder_gaussians(baseline_gaussians, sorted_indices)
-        encoded_aligned = _reorder_gaussians(encoded_gaussians, sorted_indices)
-        aligned_run = _evaluate_variant(
-            label="baseline_aligned",
-            gaussians=baseline_aligned,
-            dataset=dataset,
-            base_config=base_eval_config,
-            output_dir=cfg.output_dir,
-            save_images=cfg.save_images,
-        )
-        aligned_result = VariantResult(
-            name="baseline_aligned",
-            label="G (aligned)",
-            kind="aligned",
-            field=None,
-            metrics=_extract_metrics(aligned_run),
-            deltas_vs_clean={},
-            eval_seconds=aligned_run.mean_elapsed_seconds,
-            num_views=len(aligned_run.per_view),
-        )
-        base_components = _clone_components(baseline_aligned)
-        encoded_components = _clone_components(encoded_aligned)
-    else:
-        found = "no inverse_sorted_indices" if inverse_indices is None else f"{inverse_indices.numel()} sorted indices"
+    if inverse_indices is None:
         raise RuntimeError(
-            f"{cfg.output_format} stores {found} for {baseline_gaussians.num_gaussians} Gaussians: the swaps cannot be "
-            "matched to the Gaussians they come from. Use a format that stores inverse_sorted_indices, such as "
-            "SOG-codebook-align."
+            f"{cfg.output_format} stores no inverse_sorted_indices: the swaps cannot be matched to the Gaussians they "
+            "come from. Use a format that stores them, such as SOG-codebook-align."
         )
+    num_gaussians = baseline_gaussians.num_gaussians
+    sorted_indices = torch.argsort(inverse_indices)
+    # pad_to_grid_with_mask appends the padding after the Gaussians: the real ones are the indices below the count
+    sorted_indices = sorted_indices[sorted_indices < num_gaussians]
+    if not torch.equal(torch.sort(sorted_indices).values, torch.arange(num_gaussians, dtype=sorted_indices.dtype)):
+        raise RuntimeError(
+            f"{cfg.output_format} stores {inverse_indices.numel()} inverse_sorted_indices for {num_gaussians} "
+            "Gaussians that do not permute them: the swaps cannot be matched to the Gaussians they come from."
+        )
+    LOGGER.info("Applying PLAS permutation to create aligned baseline")
+    baseline_aligned = _reorder_gaussians(baseline_gaussians, sorted_indices)
+    encoded_aligned = _reorder_gaussians(encoded_gaussians, sorted_indices)
+    aligned_run = _evaluate_variant(
+        label="baseline_aligned",
+        gaussians=baseline_aligned,
+        dataset=dataset,
+        base_config=base_eval_config,
+        output_dir=cfg.output_dir,
+        save_images=cfg.save_images,
+    )
+    aligned_result = VariantResult(
+        name="baseline_aligned",
+        label="G (aligned)",
+        kind="aligned",
+        field=None,
+        metrics=_extract_metrics(aligned_run),
+        deltas_vs_clean={},
+        eval_seconds=aligned_run.mean_elapsed_seconds,
+        num_views=len(aligned_run.per_view),
+    )
+    base_components = _clone_components(baseline_aligned)
+    encoded_components = _clone_components(encoded_aligned)
 
     swap_results: list[VariantResult] = []
     for field in fields:

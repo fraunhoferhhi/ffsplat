@@ -69,6 +69,22 @@ def test_analyze(
     assert len((tmp_path / "results.jsonl").read_text().splitlines()) == 8  # clean, aligned, five swaps, all encoded
 
 
+def test_analyze_padded_format(
+    tmp_path: Path, chair_ply: Path, chair_dataset: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # SOG-lossless pads the 8,000 Gaussians to 96 x 96 and decodes them unchanged and in their order
+    args = ["--dataset-path", chair_dataset, "--input", chair_ply, "--output", tmp_path]
+    options = ["--output-format", "SOG-lossless", "--no-lpips"]
+    monkeypatch.setattr(sys, "argv", ["ffsplat analyze", *map(str, args), *options])
+    analyze_field_swaps.main()
+    rows = {row["variant"]: row["metrics"] for row in map(json.loads, (tmp_path / "results.jsonl").open())}
+    swaps = [f"swap_{field}" for field in analyze_field_swaps.FIELD_CHOICES]
+    assert list(rows) == ["baseline_clean", "baseline_aligned", *swaps, "encoded_full"]
+    # lossless and matched: each swap renders the same tensors as the aligned row, the encoded scene those of the input
+    assert all(rows[swap] == rows["baseline_aligned"] for swap in swaps)
+    assert rows["encoded_full"] == rows["baseline_clean"]
+
+
 def test_finetune_quat_jpeg_container_decodes_to_the_proxy(tmp_path: Path, chair: Gaussians) -> None:
     cfg = FinetuneConfig(input="", dataset_path="", output=str(tmp_path))
     cfg.sog_xt_train.quat_jpeg_q = 90
