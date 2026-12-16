@@ -87,8 +87,8 @@ dev = [
 # cupy (for torchpq k-means) has to match the CUDA major of the torch build. It lives in the
 # extras because a negated extra marker (`extra != 'cu12'`) on a base dependency is always
 # true, in uv's lockfile and for pip alike, so both cupy wheels would get installed.
-cu12 = ["torch", "torchvision", "cupy-cuda12x>=13.4.1,<14.0.0"]
-cu13 = ["torch", "torchvision", "cupy-cuda13x>=13.6.0,<14.0.0"]
+cu12 = ["torch", "torchvision", "cupy-cuda12x>=14.0.0,<15.0.0"]
+cu13 = ["torch", "torchvision", "cupy-cuda13x>=14.0.0,<15.0.0"]
 # AVIF image I/O; optional because pillow-heif's binary wheels bundle GPL-licensed codecs (x265)
 heif = ["pillow-heif>=0.22.0,<1.0.0"]
 # gsplat's example MCMC trainer, run by scripts/kiss_gs/reproduce.py (stage reconstruct)
