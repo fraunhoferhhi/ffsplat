@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import functools
 import io
+import sys
 import warnings
 from typing import Any, Literal
 
@@ -26,6 +27,11 @@ def register_avif() -> None:
     try:
         from pillow_heif import register_avif_opener
     except ImportError as e:
+        if sys.version_info >= (3, 14):
+            raise ImportError(
+                "AVIF images need pillow-heif, which has no build for Python 3.14: install with Python 3.13, e.g. "
+                "uv sync --python 3.13 --locked --extra cu13 --extra heif"
+            ) from e
         raise ImportError(
             "AVIF images need the optional extra heif: add --extra heif to your uv sync command, e.g. "
             "uv sync --locked --extra cu13 --extra heif"

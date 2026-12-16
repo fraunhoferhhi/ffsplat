@@ -74,11 +74,11 @@ is done. For example, `compact` and `finetune` stop if the photos are larger tha
 
 `uv sync` installs exactly the extras you give it:
 
-| extra           | what it adds                                                                          |
-| --------------- | ------------------------------------------------------------------------------------- |
-| `cu12` / `cu13` | required: torch and cupy for the major version of your CUDA toolkit                   |
-| `reconstruct`   | what gsplat's MCMC example trainer needs (tutorial step 1, the KISS-GS reproduction)  |
-| `heif`          | AVIF, for the format `SOG-grid-covsym`; its binary wheels include GPL-licensed codecs |
+| extra           | what it adds                                                                                                |
+| --------------- | ----------------------------------------------------------------------------------------------------------- |
+| `cu12` / `cu13` | required: torch and cupy for the major version of your CUDA toolkit                                         |
+| `reconstruct`   | what gsplat's MCMC example trainer needs (tutorial step 1, the KISS-GS reproduction)                        |
+| `heif`          | AVIF, for the format `SOG-grid-covsym`; Python 3.13 or older; its binary wheels include GPL-licensed codecs |
 
 Run ffsplat in the activated environment, or pass the same `--extra` flags to every `uv run`: a plain `uv run` syncs
 the environment without the CUDA extra, which replaces torch by the build from PyPI.
