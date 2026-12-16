@@ -187,12 +187,17 @@ Thanks to the [MrNeRF Discord](https://discord.gg/TbxJST2BbC) community for the 
 If you use ffsplat or KISS-GS in your research, please cite:
 
 ```bibtex
-@inproceedings{morgenstern2026kissgs,
+@InProceedings{morgenstern2026kissgs,
+  author    = {Wieland Morgenstern and Friedrich Elias Branschke and
+               Florian Fleischmann and Adrian Szatmari and Paul Schlack and
+               Florian Barthel and Peter Eisert and Anna Hilsmann},
   title     = {{KISS-GS}: {3D} Gaussian Splatting Compression Kept Simple},
-  author    = {Morgenstern, Wieland and Branschke, Friedrich Elias and
-               Fleischmann, Florian and Szatmari, Adrian and Schlack, Paul and
-               Barthel, Florian and Eisert, Peter and Hilsmann, Anna},
-  booktitle = {European Conference on Computer Vision (ECCV)},
-  year      = {2026}
+  booktitle = {Computer Vision -- {ECCV} 2026},
+  year      = {2026},
+  publisher = {Springer Nature Switzerland},
+  address   = {Cham},
+  pages     = {677--694},
+  doi       = {10.1007/978-3-032-37461-5_37},
+  url       = {https://fraunhoferhhi.github.io/KISS-GS/},
 }
 ```
