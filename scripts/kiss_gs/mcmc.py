@@ -18,6 +18,7 @@ at the commit of the installed gsplat.
 
 import argparse
 import json
+import multiprocessing
 import os
 import runpy
 import subprocess
@@ -161,6 +162,9 @@ def main() -> None:
         use_blender(dc)
     else:
         patch_exact_k(dc)
+    # The trainer's DataLoader workers get the patched dataset by fork, the default before Python 3.14. Its
+    # forkserver would pickle the dataset, and the patched classes are local to this file's functions.
+    multiprocessing.set_start_method("fork")
     sys.argv = [str(examples / "simple_trainer.py"), *args.trainer_args]
     runpy.run_path(sys.argv[0], run_name="__main__")
 
